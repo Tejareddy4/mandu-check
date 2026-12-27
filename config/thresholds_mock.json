@@ -1,14 +1,14 @@
 {
-  "name_min_ratio": 0.96,
+  "name_min_ratio": 0.92,
   "name_min_margin": 0.12,
   "pass2_min_prob": 0.7,
   "chosen_on": "calibration split",
   "calibration_result": {
-    "accepted": 22,
+    "accepted": 24,
     "silent_errors": 0,
     "silent_error_rate": 0.0,
-    "coverage": 0.2391304347826087,
-    "sent_to_review": 79,
-    "dropped_crossed_out": 1
+    "coverage": 0.17266187050359713,
+    "sent_to_review": 129,
+    "dropped_crossed_out": 6
   }
 }

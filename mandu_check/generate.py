@@ -245,12 +245,70 @@ def split_for(i: int, n: int) -> str:
     return "dev" if frac < 0.2 else ("calibration" if frac < 0.5 else "test")
 
 
+def write_kit(n: int, out: Path, seed: int):
+    """A sheet of made-up prescriptions for a person to copy by hand and photograph.
+
+    The ground truth is known before anything is written, so phone photos of real
+    handwriting can be scored exactly like the generated pages."""
+    rng = random.Random(seed)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "images").mkdir(exist_ok=True)
+    rows, md = [], [
+        "# Handwriting kit",
+        "",
+        "Copy each prescription below by hand on a plain sheet (one page each), in your normal",
+        "doctor-style handwriting. Then photograph each page with a phone and save the photos as",
+        "`images/hw_001.jpg`, `images/hw_002.jpg` and so on. Everything here is made up.",
+        "",
+        "Special marks:",
+        "- **[CROSS OUT]**: write the line, then strike it through with two lines.",
+        "- **[SCRIBBLE STRENGTH]**: write the strength, then scribble over it until it can't be read.",
+        "- **[LEAVE BLANK]**: write nothing for the duration.",
+        "",
+        "Write `SYNTHETIC SAMPLE` small at the bottom of every page.",
+        "",
+    ]
+    for i in range(n):
+        case = make_case(i, rng)
+        case["id"] = f"hw_{i + 1:03d}"
+        case["style"] = "real_handwriting"
+        case["degrade"] = {}
+        case["tags"] = sorted((set(case["tags"]) - {"printed", "handwritten", "low_quality", "tilted",
+                                                      "stamp", "clean"}) | {"real_handwriting"})
+        case["image"] = f"images/{case['id']}.jpg"
+        case["split"] = "test"
+        rows.append(case)
+        md += [f"## {case['id']}", "", f"{case['clinic']}  ", f"{case['doctor']}, Reg. No. {case['reg_no']}  ",
+               f"Patient: {case['patient']}, {case['age']} / {case['sex']}    Date: {case['date']}", "", "Rx", ""]
+        for k, m in enumerate(case["medicines"], 1):
+            d = m["display"]
+            marks = []
+            if m["struck"]:
+                marks.append("[CROSS OUT]")
+            if "strength" in m["illegible_fields"]:
+                marks.append("[SCRIBBLE STRENGTH]")
+            dur = d["duration"] or "[LEAVE BLANK]"
+            tim = f"({d['timing'][0]})" if d["timing"][0] else ""
+            md.append(f"{k}. {m['form']}. {m['name']} {m['strength']} {m['unit']}  {d['frequency']}  {dur}  {tim} "
+                      f"{' '.join(marks)}".rstrip())
+        md.append("")
+    (out / "kit.md").write_text("\n".join(md), encoding="utf-8")
+    with open(out / "ground_truth.jsonl", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"wrote a {n}-page handwriting kit to {out}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=100)
+    ap.add_argument("--n", type=int, default=150)
     ap.add_argument("--out", default=str(ROOT / "data" / "synth"))
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--kit", type=int, default=0, help="write a handwriting kit of N pages instead")
     args = ap.parse_args()
+    if args.kit:
+        write_kit(args.kit, Path(args.out), args.seed)
+        return
     out = Path(args.out)
     (out / "images").mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)

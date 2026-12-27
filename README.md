@@ -25,6 +25,7 @@ Rules ── known medicine? usual strength for it? dose pattern (1-0-1, BD, TDS
       │   duration readable? food note readable (English, Hindi or Telugu)?
       ▼
 Patram pass 2 ── re-ask strength, dose pattern, duration and "crossed out?" for that line alone
+      │   (only for lines the rules haven't already sent to review)
       │   both passes must agree, and pass 2 must be confident
       ▼
 accept  /  review (with reasons)  /  drop (crossed out)
@@ -40,8 +41,8 @@ Three levels are scored on the same cached Patram outputs:
 
 ## The test set
 
-`python -m mandu_check.generate` makes 100 prescriptions (344 medicine lines) with exact ground truth,
-split 20 dev / 30 calibration / 50 test by a fixed seed. Hard cases are tagged:
+`python -m mandu_check.generate` makes 150 prescriptions with exact ground truth,
+split 30 dev / 45 calibration / 75 test by a fixed seed. Hard cases are tagged:
 
 | tag | what it is |
 |---|---|
@@ -56,7 +57,12 @@ split 20 dev / 30 calibration / 50 test by a fixed seed. Hard cases are tagged:
 **Metrics.** *Silent error rate*: wrong lines among auto-accepted lines (a crossed-out, smudged,
 blank or invented line counts as wrong if accepted). *Coverage*: correctly auto-accepted lines out of
 lines a perfect reader could accept. Thresholds are chosen on the calibration split only, frozen in
-`config/thresholds.json`, and the test split is scored once.
+`config/thresholds.json`, and the test split is scored once. Every number comes with a 95% interval
+from 2,000 page-level bootstrap resamples, so a small test set can't hide behind a single figure.
+
+**Real handwriting.** Synthetic fonts are not real handwriting, so `data/handwriting_kit/kit.md` lists
+12 made-up prescriptions for a person to copy by hand and photograph. Their ground truth is known in
+advance, so the photos are scored with the same `eval.py`.
 
 ## Reproduce
 
@@ -79,6 +85,22 @@ python eval.py --calibrate --split calibration
 python eval.py --split test
 ```
 
+Check your own page (synthetic or permitted documents only), with reasons for every line:
+
+```bash
+python -m mandu_check.run_one my_page.jpg
+```
+
+Score the handwriting photos:
+
+```bash
+python -m mandu_check.patram_run --pass 1 --data data/handwriting_kit --out outputs/handwriting
+python -m mandu_check.patram_run --pass 2 --data data/handwriting_kit --out outputs/handwriting
+python eval.py --data data/handwriting_kit --outputs outputs/handwriting --split test
+```
+
+Unit tests: `python tests/test_normalize.py`
+
 Pipeline check without a GPU (simulated outputs, **not** Patram's accuracy):
 
 ```bash
@@ -98,7 +120,9 @@ _Filled in after the Kaggle run._
 | `mandu_check/patram_run.py` | Patram pass 1 and pass 2, cached to `outputs/` |
 | `mandu_check/checker.py` | accept / review / drop with reasons |
 | `mandu_check/normalize.py` | dose patterns, durations, strengths, food notes in English, Hindi, Telugu |
-| `eval.py` | one script that scores everything |
+| `mandu_check/run_one.py` | check any new page end to end |
+| `eval.py` | one script that scores everything, with bootstrap intervals |
+| `data/handwriting_kit/` | sheet to copy by hand, plus its ground truth |
 | `config/medicines.json` | medicine names and usual strengths used by the generator and checker |
 
 ## Limits

@@ -7,6 +7,8 @@ access to the gated bharatgenai/Patram1.5-7B repo in the HF_TOKEN variable.
     python -m mandu_check.patram_run --pass 2      # re-ask single fields of each pass-1 line
 
 Runs are resumable: a page or question already in the output file is skipped.
+Pass 2 only re-asks lines that could still be auto-accepted; lines the rules already send to
+review are skipped, which cuts GPU time without changing any result.
 Everything downstream (checker, eval.py) reads only these cached files, so judges
 can re-score without a GPU.
 """
@@ -40,6 +42,20 @@ PASS2_QUESTIONS = {
                 "Answer with only that. If nothing is written, answer BLANK. If you cannot read it, answer UNCLEAR.",
     "crossed_out": "Is the medicine line for {name} crossed out or struck through? Answer only yes or no.",
 }
+
+
+RETRY_PROMPT = PASS1_PROMPT + "\nYour last answer was not valid JSON. Reply with the JSON object only, nothing else."
+
+# Loosest thresholds the calibration grid can pick. A line that fails the rules even here
+# can never be auto-accepted, so it does not need a second reading.
+LOOSEST = None
+
+
+def needs_second_reading(line: dict) -> bool:
+    from mandu_check.checker import Thresholds, check_line
+    global LOOSEST
+    LOOSEST = LOOSEST or Thresholds(0.80, 0.0, 0.0)
+    return check_line(line, None, "rules", LOOSEST)["decision"] == "accept"
 
 
 class Patram:
@@ -118,7 +134,11 @@ def main():
                     continue
                 img = Image.open(data / c["image"]).convert("RGB")
                 res = model.ask(img, PASS1_PROMPT)
-                f.write(json.dumps({"id": c["id"], **res}, ensure_ascii=False) + "\n")
+                retried = False
+                if not parse_pass1(res["text"]):
+                    res = model.ask(img, RETRY_PROMPT)
+                    retried = True
+                f.write(json.dumps({"id": c["id"], **res, "retried": retried}, ensure_ascii=False) + "\n")
                 f.flush()
                 print(c["id"], res["seconds"], "s")
     else:
@@ -133,7 +153,7 @@ def main():
                 img = None
                 for k, line in enumerate(lines):
                     name = (line.get("name") or "").strip()
-                    if not name:
+                    if not name or not needs_second_reading(line):
                         continue
                     for field, q in PASS2_QUESTIONS.items():
                         if (c["id"], k, field) in done:

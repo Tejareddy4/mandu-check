@@ -69,7 +69,9 @@ def score(cases, p1, p2, thr: Thresholds):
     field_ok, field_n = Counter(), Counter()
     abst = Counter()
     examples = []
+    per_page = {t: [] for t in TIERS}
     for c in cases:
+        before = {t: Counter(res[t]) for t in TIERS}
         pred = parse_pass1(p1.get(c["id"], {}).get("text", ""))
         pairs = match(c["medicines"], pred)
         n_ok = sum(acceptable(m) for m in c["medicines"])
@@ -128,6 +130,9 @@ def score(cases, p1, p2, thr: Thresholds):
             if g is not None and g["struck"]:
                 abst["struck_total"] += 1
                 abst["struck_flagged"] += int(bool(line.get("crossed_out")))
+        for t in TIERS:
+            per_page[t].append(res[t] - before[t])
+    score.per_page = per_page
     return res, by_tag, field_ok, field_n, abst, examples
 
 
@@ -157,6 +162,23 @@ def calibrate(cases, p1, p2):
     return best[1], best[2]
 
 
+def bootstrap(pages, n=2000, seed=0):
+    """95% intervals for silent error rate and coverage, resampling whole pages."""
+    import random
+    rng = random.Random(seed)
+    ser, cov = [], []
+    for _ in range(n):
+        tot = Counter()
+        for _ in range(len(pages)):
+            tot.update(pages[rng.randrange(len(pages))])
+        ser.append(tot["silent_errors"] / tot["accept"] if tot["accept"] else 0.0)
+        cov.append(tot["accepted_correct"] / tot["acceptable"] if tot["acceptable"] else 0.0)
+    ser.sort()
+    cov.sort()
+    lo, hi = int(0.025 * n), int(0.975 * n) - 1
+    return (ser[lo], ser[hi]), (cov[lo], cov[hi])
+
+
 def pct(x):
     return f"{100 * x:5.1f}%"
 
@@ -169,6 +191,7 @@ def main():
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument("--mock", action="store_true", help="use outputs/mock (simulated, pipeline test only)")
     ap.add_argument("--json", help="also write results to this file")
+    ap.add_argument("--md", help="also write a markdown results table to this file")
     args = ap.parse_args()
 
     out_dir = Path(args.outputs) / ("mock" if args.mock else "")
@@ -208,6 +231,13 @@ def main():
         print(f"{t:<8}{s['accepted']:>9}{s['silent_errors']:>15}{pct(s['silent_error_rate']):>12}"
               f"{pct(s['coverage']):>10}{s['sent_to_review']:>8}{s['dropped_crossed_out']:>9}")
 
+    print("\n95% intervals (2,000 page-level bootstrap resamples):")
+    intervals = {}
+    for t in TIERS:
+        (a, b), (c2, d2) = bootstrap(score.per_page[t])
+        intervals[t] = {"silent_error_rate": [a, b], "coverage": [c2, d2]}
+        print(f"  {t:<6} error rate {pct(a)} to {pct(b)}   coverage {pct(c2)} to {pct(d2)}")
+
     print("\nPatram pass-1 field accuracy on matched lines:")
     print("  " + "  ".join(f"{f}: {pct(field_ok[f] / field_n[f]) if field_n[f] else '  n/a'}" for f in FIELDS))
     print("\nAbstention and crossed-out handling by Patram:")
@@ -231,9 +261,23 @@ def main():
     if res["raw"]["unparsed_pages"]:
         print(f"\nPages with no usable JSON from Patram: {res['raw']['unparsed_pages']}")
 
+    if args.md:
+        rows = ["| level | auto-accepted | silent errors | silent error rate (95% CI) | coverage (95% CI) | to review |",
+                "|---|---|---|---|---|---|"]
+        for t in TIERS:
+            s_, iv = table[t], intervals[t]
+            rows.append(f"| {t} | {s_['accepted']} | {s_['silent_errors']} | {pct(s_['silent_error_rate']).strip()} "
+                        f"({pct(iv['silent_error_rate'][0]).strip()} to {pct(iv['silent_error_rate'][1]).strip()}) | "
+                        f"{pct(s_['coverage']).strip()} ({pct(iv['coverage'][0]).strip()} to {pct(iv['coverage'][1]).strip()}) | "
+                        f"{s_['sent_to_review']} |")
+        head = (f"{'MOCK, simulated outputs. ' if args.mock else ''}Split: {args.split}, {len(cases)} pages, "
+                f"{n_lines} medicine lines, thresholds {thr.to_dict()}\n\n")
+        Path(args.md).write_text(head + "\n".join(rows) + "\n")
+
     if args.json:
         Path(args.json).write_text(json.dumps({"split": args.split, "mock": args.mock,
                                                "thresholds": thr.to_dict(), "levels": table,
+                                               "intervals_95": intervals,
                                                "field_accuracy": {f: field_ok[f] / field_n[f] for f in FIELDS if field_n[f]},
                                                "abstention": dict(abst)}, indent=2))
 

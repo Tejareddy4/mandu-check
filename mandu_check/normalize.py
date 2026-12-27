@@ -21,9 +21,13 @@ FREQ_WORDS = {
 }
 
 TIMING_WORDS = {
-    "after_food": ["after food", "after meals", "after meal", "a/f", "af", "pc",
+    "after_food": ["after food", "after meals", "after meal", "after eating", "after having food",
+                   "khane ke baad", "khana khane ke baad", "bhojan ke baad", "bhojanam tarvata",
+                   "bhojanam taruvatha", "bhojanam tharvatha", "a/f", "af", "pc",
                    "खाने के बाद", "भोजन के बाद", "భోజనం తర్వాత", "తిన్న తర్వాత"],
-    "before_food": ["before food", "before meals", "before meal", "b/f", "bf", "ac",
+    "before_food": ["before food", "before meals", "before meal", "before eating",
+                    "khane se pehle", "khane se pahle", "bhojan se pehle", "bhojanam mundu",
+                    "bhojanam mundhu", "b/f", "bf", "ac",
                     "empty stomach", "खाने से पहले", "भोजन से पहले", "భోజనం ముందు",
                     "తినే ముందు"],
 }
@@ -62,7 +66,7 @@ def frequency(text):
     s = _clean(text)
     if s in UNCLEAR_WORDS:
         return None
-    m = re.fullmatch(r"([0-3])\s*[-–.]\s*([0-3])\s*[-–.]\s*([0-3])", s)
+    m = re.fullmatch(r"([0-3])\s*[-–./]?\s*([0-3])\s*[-–./]?\s*([0-3])", s)
     if m:
         pattern = "-".join(m.groups())
         return None if pattern == "0-0-0" else pattern
