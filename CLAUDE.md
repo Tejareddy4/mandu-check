@@ -1,0 +1,107 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repo.
+
+## Why we are building this
+
+Mandu Check is the Track 3 entry for the **Patram Innovision Hackathon by BharatGen**.
+*Mandu* means medicine in Telugu.
+
+**Problem.** A wrong dose read from a prescription is worse than no reading at all. A document
+model that reads most lines correctly is still unsafe if nobody can tell which lines are wrong.
+The prescriptions we target carry handwriting, clinic stamps, smudges, struck-through lines,
+sound-alike medicine names, and food instructions in Hindi or Telugu.
+
+**Goal: zero silent errors.** A *silent error* is a wrong line that the system auto-accepted.
+Mandu Check sits on top of BharatGen's Patram 1.5 and auto-accepts a medicine line only when it
+can show the reading is right. Every other line goes to a pharmacist, with a reason readable in a
+second.
+
+**Priority when goals conflict:** silent errors first, coverage second. Never trade a new silent
+error for more coverage. Abstaining is a correct answer.
+
+## Rules that must not break
+
+- A function in `mandu_check/normalize.py` returns `None` when text cannot be read with
+  confidence. `None` sends the line to a pharmacist. It never means "guess".
+- Synthetic or permitted documents only. No real patient or medical record. Every generated page
+  says `SYNTHETIC SAMPLE`.
+- Choose thresholds on the calibration split only. Freeze them in `config/thresholds.json`.
+  Score the test split once. Do not tune anything after looking at test results.
+- Mock numbers test the code, never Patram's accuracy. Never report them as results.
+- `eval.py` stays standard library only, so judges can re-score cached outputs without a GPU.
+- Not a medical device. A pharmacist stays in the loop for every line not auto-accepted.
+
+## Pipeline
+
+```
+image -> Patram pass 1 (whole page to JSON)
+      -> rules (known medicine, usual strength, dose pattern, duration, food note)
+      -> Patram pass 2 (re-ask strength, frequency, duration, crossed-out per line)
+      -> accept / review (with reasons) / drop (crossed out)
+```
+
+Pass 2 runs only for lines that could still be accepted. Both passes must agree, and pass 2 must
+be confident.
+
+Three levels are scored on the same cached outputs:
+
+| level | trusts |
+|---|---|
+| raw | Patram as-is, but respects its null, unclear and crossed-out answers |
+| rules | raw plus medicine dictionary, strengths, dose grammar, duration and food-note parsing |
+| full | rules plus the second Patram pass with agreement and confidence checks |
+
+## Files
+
+| path | what |
+|---|---|
+| `mandu_check/generate.py` | synthetic prescriptions and ground truth |
+| `mandu_check/patram_run.py` | Patram pass 1 and 2, prompts, cached to `outputs/` (resumable) |
+| `mandu_check/parse.py` | parses Patram's answers |
+| `mandu_check/normalize.py` | dose, duration, strength, food notes (English, Hindi, Telugu) |
+| `mandu_check/checker.py` | accept / review / drop decision and thresholds |
+| `mandu_check/run_one.py` | check any new page end to end (GPU) |
+| `mandu_check/mock.py` | simulated Patram outputs, made-up error rates |
+| `eval.py` | all scoring, calibration, bootstrap intervals |
+| `config/medicines.json` | generic names with usual strengths |
+| `data/synth/` | 150 pages: 30 dev, 45 calibration, 75 test |
+| `data/handwriting_kit/` | 12 prescriptions to hand-copy and photograph, with ground truth |
+| `notebooks/run_patram_kaggle.ipynb` | GPU run on Kaggle |
+
+## Commands
+
+```bash
+python tests/test_normalize.py                        # unit tests
+python -m mandu_check.mock                            # simulated outputs
+python eval.py --mock --calibrate                     # pipeline check, no GPU
+python eval.py                                        # score real cached outputs
+```
+
+Real Patram run (GPU, e.g. Kaggle T4 x2; `HF_TOKEN` with access to `bharatgenai/Patram1.5-7B`):
+
+```bash
+pip install transformers==4.57.6 accelerate torch
+python -m mandu_check.patram_run --pass 1
+python -m mandu_check.patram_run --pass 2
+python eval.py --calibrate --split calibration
+python eval.py --split test
+```
+
+Laptop needs only `requirements.txt` (Pillow, NumPy). Never commit `HF_TOKEN` or `.env`.
+
+## Current status (2026-12-27)
+
+- Unit tests and mock pipeline pass on Windows, Python 3.13.
+- No real Patram outputs yet. `outputs/pass1.jsonl` and `config/thresholds.json` do not exist.
+- README "Results" section is empty until the Kaggle run.
+- Handwriting kit photos (`data/handwriting_kit/images/`) not collected yet.
+
+## Watch out
+
+- Without `config/thresholds.json`, the checker silently uses defaults in `checker.Thresholds`.
+- When no errors are observed, the bootstrap interval reads "0.0% to 0.0%". That does not prove a
+  zero error rate. Report the accepted-line count with it.
+- Synthetic pages are cleaner than real ones. The medicine list covers only tablets and capsules.
+- On Windows, set `PYTHONUTF8=1`: `run_one --json` writes Hindi and Telugu text without
+  `encoding="utf-8"`.
