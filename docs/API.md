@@ -72,6 +72,7 @@ Set `MANDU_API_KEYS` before you put the service on the internet.
 |---|---|
 | `POST /v1/check?profile=prescription` | Read and check a page. Form field `file` (JPEG, PNG or WebP). |
 | `POST /v1/read` | Read any document as Markdown, or extract what the optional form field `prompt` asks for. No checks. |
+| `POST /v1/summary` | One doctor's summary from several `/v1/check` results of the same patient. Unproven lines are listed as open, never as medicines. |
 | `GET /v1/profiles` | Document types that have checks. |
 | `GET /v1/rules` | The known medicines and the thresholds a line is checked against. |
 | `GET /v1/health` | Status, backend, model and whether a key is needed. |
@@ -130,3 +131,25 @@ docker run -p 8000:8000 -e MANDU_BACKEND=cached mandu-check
 - Use only synthetic or permitted documents. Never real Aadhaar, PAN, bank or medical records in a demo.
 - Decision support, not a medical device.
 - Requests are handled one model call at a time per process. Run more workers behind a queue for heavy traffic.
+
+## Doctor's summary from earlier prescriptions
+
+A clinic system can use the service as a third party: a patient brings old prescriptions, and the
+doctor gets one list before the consultation.
+
+1. Send each page to `POST /v1/check`.
+2. Send the results together to `POST /v1/summary`, adding a `name` to each page:
+
+```json
+{"pages": [{"name": "2026-03 clinic A", "lines": [ ...lines from /v1/check... ]}]}
+```
+
+For a line a person has decided, set `decision` to `confirmed` (with the corrected `medicine`) or
+`left_out`. The answer has `medicines` (proven lines, with `differs` when pages disagree), `open`
+(lines nobody has proven), `unread_pages`, `complete` and `ai`.
+
+Patram does all the reading. Gemini is optional and only arranges the result into sentences. Set
+`GEMINI_API_KEY` to turn it on. It receives medicine names only: no image, patient detail or dose.
+It must answer with placeholders such as `{M1}`, which the service replaces with the checked text.
+An answer that writes a number or a medicine name, or leaves one out, is thrown away and the facts
+are returned without it. `MANDU_GEMINI_MODEL` and `MANDU_GEMINI_DAILY` set the model and a daily limit.

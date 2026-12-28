@@ -9,6 +9,8 @@ Settings (environment variables):
     MANDU_API_KEYS        comma-separated keys clients send as X-API-Key; empty = no auth (local only)
     MANDU_MAX_MB          largest upload in MB                          (default 10)
     MANDU_CORS_ORIGINS    comma-separated origins allowed to call from a browser (default none)
+    GEMINI_API_KEY        turns on AI wording in /v1/summary; empty = facts only
+    MANDU_GEMINI_MODEL    (default gemini-3.5-flash-lite)     MANDU_GEMINI_DAILY   calls a day (default 200)
     plus the backend settings in mandu_check/backends.py
 """
 from __future__ import annotations
@@ -21,11 +23,13 @@ import sys
 import threading
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,6 +38,7 @@ import eval as scoring  # noqa: E402  (the repo's eval.py)
 from mandu_check.backends import make_backend  # noqa: E402
 from mandu_check.checker import MEDS, Thresholds  # noqa: E402
 from mandu_check.pipeline import PROFILES, check_prescription, read_document  # noqa: E402
+from mandu_check.summary import Gemini, summarise  # noqa: E402
 
 VERSION = "0.1.0"
 MAX_BYTES = int(float(os.getenv("MANDU_MAX_MB", "10")) * 1024 * 1024)
@@ -168,6 +173,44 @@ async def read(file: UploadFile = File(...),
         raise HTTPException(422, str(e))
     except OSError as e:
         raise HTTPException(502, f"The model backend did not answer: {e}")
+
+
+class SummaryMedicine(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    strength: str | None = Field(None, max_length=20)
+    unit: str | None = Field(None, max_length=10)
+    frequency: str | None = Field(None, max_length=20)
+    duration_days: int | None = Field(None, ge=1, le=365)
+    food_timing: str | None = Field(None, max_length=20)
+
+
+class SummaryLine(BaseModel):
+    line: int
+    decision: Literal["accept", "confirmed", "review", "waiting", "left_out", "drop"]
+    medicine: SummaryMedicine
+    reasons: list[str] = Field(default_factory=list, max_length=20)
+
+
+class SummaryPage(BaseModel):
+    name: str = Field(max_length=200)
+    lines: list[SummaryLine] = Field(max_length=40)
+
+
+class SummaryRequest(BaseModel):
+    pages: list[SummaryPage] = Field(min_length=1, max_length=20)
+
+
+gemini = Gemini()
+
+
+@app.post("/v1/summary", tags=["documents"])
+def summary(body: SummaryRequest, _key=Depends(require_key)):
+    """One summary for the doctor from several checked pages of one patient.
+
+    Send each /v1/check result with a `name`. Set `decision` to `confirmed` (with the corrected medicine)
+    or `left_out` for lines a person has decided. Unproven lines come back under `open`, never as medicines.
+    """
+    return summarise([p.model_dump() for p in body.pages], gemini)
 
 
 @app.get("/v1/samples", tags=["demo"])

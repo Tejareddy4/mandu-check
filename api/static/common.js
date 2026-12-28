@@ -51,7 +51,7 @@ export async function api(path, body) {
   const key = setting('mandu_key');
   let r;
   try {
-    r = await fetch(path, body ? { method: 'POST', body, headers: key ? { 'X-API-Key': key } : {} } : {});
+    r = await fetch(path, body ? { method: 'POST', body, headers: { ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(key ? { 'X-API-Key': key } : {}) } } : {});
   } catch { throw new Error('The service is not reachable. Check that it is running, then try again.'); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) throw new Error('This service needs an API key. Add it in Settings.');

@@ -59,6 +59,16 @@ export function finalValues(doc, line) {
   };
 }
 
+/** Checked pages in the shape /v1/summary takes: a person's decision wins over the automatic one. */
+export function summaryPages(docs) {
+  return docs.map((d) => ({ name: d.name, lines: d.result.lines.map((l) => {
+    const st = lineState(d, l), v = finalValues(d, l), text = (x) => (x === '' || x === null || x === undefined ? null : String(x));
+    return { line: l.line, decision: { accepted: 'accept', pending: 'review' }[st] || st, reasons: l.reasons,
+      medicine: { name: text(v.name), strength: text(v.strength), unit: text(v.unit), frequency: text(v.frequency),
+        duration_days: Number(v.duration_days) || null, food_timing: text(v.timing) } };
+  }) }));
+}
+
 /** What the form starts with. Fields in doubt start empty, so nothing is confirmed by habit. */
 export function prefill(line) {
   const m = line.medicine, f = flagged(line);

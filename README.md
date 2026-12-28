@@ -186,6 +186,7 @@ food-note parser: it rejected "(A/F)" and "(B/F)" because of the brackets.
 | `api/app.py` | API service |
 | `api/static/` | website (`index.html`) and review console (`app.html`), plain HTML, CSS and JavaScript with no build step |
 | `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
+| `mandu_check/summary.py` | one summary for the doctor from several checked pages; optional Gemini wording that cannot write a dose |
 | `config/medicines.json` | medicine names and usual strengths used by the generator and checker |
 
 ## Limits
