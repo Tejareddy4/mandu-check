@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 
 import eval as scoring  # noqa: E402  (the repo's eval.py)
 from mandu_check.backends import make_backend  # noqa: E402
-from mandu_check.checker import Thresholds  # noqa: E402
+from mandu_check.checker import MEDS, Thresholds  # noqa: E402
 from mandu_check.pipeline import PROFILES, check_prescription, read_document  # noqa: E402
 
 VERSION = "0.1.0"
@@ -128,6 +128,12 @@ def health():
 @app.get("/v1/profiles", tags=["service"])
 def profiles():
     return {"profiles": PROFILES, "read": "POST /v1/read reads any document as Markdown, with no checks."}
+
+
+@app.get("/v1/rules", tags=["service"])
+def rules():
+    """What a line is checked against: the known medicines and the frozen thresholds."""
+    return {"medicines": MEDS, "thresholds": thresholds().to_dict()}
 
 
 @app.post("/v1/check", tags=["documents"])

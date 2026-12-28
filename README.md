@@ -100,7 +100,7 @@ python -m mandu_check.patram_run --pass 2 --data data/handwriting_kit --out outp
 python eval.py --data data/handwriting_kit --outputs outputs/handwriting --split test
 ```
 
-Unit tests: `python tests/test_normalize.py`
+Unit tests: `python tests/test_normalize.py`, and `node tests/test_site.mjs` for the console's review rules
 
 Pipeline check without a GPU (simulated outputs, **not** Patram's accuracy):
 
@@ -171,7 +171,8 @@ food-note parser: it rejected "(A/F)" and "(B/F)" because of the brackets.
 | `mandu_check/run_one.py` | check any new page end to end |
 | `eval.py` | one script that scores everything, with bootstrap intervals |
 | `data/handwriting_kit/` | sheet to copy by hand, plus its ground truth |
-| `api/app.py`, `api/static/index.html` | API service and demo website |
+| `api/app.py` | API service |
+| `api/static/` | website (`index.html`) and review console (`app.html`), plain HTML, CSS and JavaScript with no build step |
 | `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
 | `config/medicines.json` | medicine names and usual strengths used by the generator and checker |
 

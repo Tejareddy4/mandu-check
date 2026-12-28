@@ -28,7 +28,7 @@ pip install -r requirements-api.txt
 MANDU_BACKEND=cached uvicorn api.app:app --reload --port 8000
 ```
 
-Then open http://localhost:8000 for the demo site and http://localhost:8000/docs for interactive
+Then open http://localhost:8000 for the site, http://localhost:8000/app.html for the console and http://localhost:8000/docs for interactive
 API docs.
 
 `cached` needs no GPU. It answers only for the bundled synthetic sample pages, from cached model
@@ -73,6 +73,7 @@ Set `MANDU_API_KEYS` before you put the service on the internet.
 | `POST /v1/check?profile=prescription` | Read and check a page. Form field `file` (JPEG, PNG or WebP). |
 | `POST /v1/read` | Read any document as Markdown, or extract what the optional form field `prompt` asks for. No checks. |
 | `GET /v1/profiles` | Document types that have checks. |
+| `GET /v1/rules` | The known medicines and the thresholds a line is checked against. |
 | `GET /v1/health` | Status, backend, model and whether a key is needed. |
 | `GET /v1/samples` | Synthetic sample pages for trying the API. |
 | `GET /v1/results` | Scores of the real Patram run (`outputs/results_test.json`), or `{"available": false}`. Never simulated numbers. |

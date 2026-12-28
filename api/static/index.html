@@ -3,316 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mandu Check: document checking API</title>
-<meta name="description" content="Upload a prescription or any document image. Mandu Check reads it and marks every line accept or review, with reasons.">
-<style>
-  :root {
-    --ink: #13212b; --muted: #5b6b77; --line: #dfe5ea; --bg: #f6f8f9; --card: #ffffff;
-    --brand: #0f6e6a; --brand-2: #0b524f; --ok: #157347; --ok-bg: #e3f4ea; --warn: #9a5b00; --warn-bg: #fff2d9;
-    --drop: #5b6b77; --drop-bg: #eceff2; --err: #b42318;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
-  header { background: var(--brand); color: #fff; padding: 28px 24px 22px; }
-  .wrap { max-width: 1120px; margin: 0 auto; }
-  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .2px; }
-  header p { margin: 0; opacity: .9; max-width: 760px; }
-  nav { display: flex; gap: 6px; margin-top: 18px; flex-wrap: wrap; }
-  nav button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; }
-  nav button.on { background: #fff; color: var(--brand-2); border-color: #fff; }
-  main { padding: 22px 24px 60px; }
-  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
-  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  .card h2 { margin: 0 0 10px; font-size: 16px; }
-  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; }
-  .drop.hover { border-color: var(--brand); background: #eef7f6; }
-  .drop input { display: none; }
-  .samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; max-height: 330px; overflow: auto; }
-  .samples img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-  .samples img:hover, .samples img.on { outline: 3px solid var(--brand); }
-  label.small { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
-  input[type=text], input[type=password], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
-  textarea { min-height: 70px; resize: vertical; }
-  .btn { margin-top: 12px; width: 100%; background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 10px; font: inherit; font-weight: 600; cursor: pointer; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .meta { font-size: 13px; color: var(--muted); }
-  .preview { display: grid; grid-template-columns: 240px 1fr; gap: 16px; }
-  @media (max-width: 700px) { .preview { grid-template-columns: 1fr; } }
-  .preview img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .chip { display: inline-block; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
-  .accept { background: var(--ok-bg); color: var(--ok); }
-  .review { background: var(--warn-bg); color: var(--warn); }
-  .drop-d { background: var(--drop-bg); color: var(--drop); }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
-  td ul { margin: 0; padding-left: 16px; color: var(--warn); }
-  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
-  .error { color: var(--err); }
-  pre { background: #0f1b22; color: #d7e3ea; padding: 14px; border-radius: 8px; overflow: auto; font-size: 12.5px; max-height: 420px; }
-  .tabs { display: flex; gap: 14px; border-bottom: 1px solid var(--line); margin: 14px 0 10px; }
-  .tabs button { background: none; border: 0; padding: 6px 0; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
-  .tabs button.on { color: var(--ink); border-color: var(--brand); }
-  .hidden { display: none !important; }
-  .wrong { background: #fde8e6; color: var(--err); }
-  .bad { color: var(--err); font-size: 13px; margin-top: 4px; }
-  .banner { background: #fff2d9; color: #7a4800; border: 1px solid #f0cf94; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
-  .caught { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
-  .pins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .pins button { padding: 0 0 6px; background: none; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); overflow: hidden; }
-  .pins button.on { outline: 3px solid var(--brand); }
-  .pins img { display: block; width: 100%; aspect-ratio: 3/4; object-fit: cover; margin-bottom: 6px; }
-  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-  @media (max-width: 800px) { .steps { grid-template-columns: 1fr 1fr; } }
-  .steps div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; }
-  .steps b { display: block; color: var(--brand-2); margin-bottom: 2px; }
-  code { background: #eef2f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  footer { color: var(--muted); font-size: 13px; text-align: center; padding: 10px 24px 30px; }
-</style>
+<title>Mandu Check: prescription reading that admits doubt</title>
+<meta name="description" content="Mandu Check reads a prescription and accepts a medicine line only when it can show the reading is right. Every other line goes to a pharmacist, with the reason.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="site.js"></script>
 </head>
-<body>
-<header>
-  <div class="wrap">
-    <h1>Mandu Check</h1>
-    <p>Upload a prescription or any document image. Mandu Check reads it and accepts a line only when it can show the reading is right. Everything else goes to a person, with the reason.</p>
-    <nav>
-      <button class="on" data-view="demo">Check a prescription</button>
-      <button data-view="read">Read any document</button>
-      <button data-view="results">Results</button>
-      <button data-view="api">API</button>
-    </nav>
-  </div>
-</header>
+<body class="site">
+<header class="bar"><div class="wrap">
+  <a class="brand" href="/"><img src="logo.svg" alt="" width="28" height="28">Mandu Check</a>
+  <a class="opt" href="#proof">Results</a>
+  <a class="opt" href="#how">How it works</a>
+  <a class="opt" href="#console">Console</a>
+  <a class="opt" href="#api">API</a>
+  <a class="btn primary" href="app.html">Open console</a>
+</div></header>
 
-<main class="wrap">
-  <section class="steps" id="steps">
-    <div><b>1. Read</b>The model reads the whole page into JSON, copying values as written and flagging what it can't read.</div>
-    <div><b>2. Rules</b>Known medicine, usual strength, dose pattern, duration and food note, in English, Hindi or Telugu.</div>
-    <div><b>3. Read again</b>Each field is asked again on its own. Both readings must agree, with enough confidence.</div>
-    <div><b>4. Decide</b>Accept, or send to a person with reasons. Crossed-out lines are confirmed by a person too. Nothing is guessed.</div>
+<main>
+  <section class="hero wrap">
+    <h1>Reads the prescription. Admits what it can’t.</h1>
+    <p>Mandu Check accepts a medicine line only when it can show the reading is right. Every other line goes to your pharmacist, with the reason.</p>
+    <div class="row"><a class="btn primary big" href="app.html">Open console</a><a class="btn plain big" href="#proof">See the results</a></div>
   </section>
 
-  <!-- Prescription check -->
-  <section id="view-demo" class="grid">
-    <div class="card">
-      <h2>Choose a page</h2>
-      <div class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png,image/webp">Drop an image here or click to upload</div>
-      <label class="small">Try one of these</label>
-      <div class="pins" id="pins"></div>
-      <label class="small">Or pick another synthetic sample</label>
-      <div class="samples" id="samples"></div>
-      <label class="small">API key (only if the server asks for one)</label>
-      <input type="password" id="key" placeholder="X-API-Key" autocomplete="off">
-      <button class="btn" id="run" disabled>Check this page</button>
-      <p class="meta" id="backend"></p>
-    </div>
-    <div class="card" id="result">
-      <div class="empty" id="empty">Pick a sample or upload a page to see each medicine line checked.</div>
-      <div id="out" class="hidden">
-        <div class="preview">
-          <img id="previewImg" alt="Selected page">
-          <div>
-            <div class="banner hidden" id="simulated"><b>Simulated answers.</b> These readings were made up to test the pipeline. They are not Patram's.</div>
-            <p class="caught hidden" id="caught"></p>
-            <div class="chips" id="chips"></div>
-            <p class="meta" id="status"></p>
-            <div class="tabs"><button class="on" data-tab="lines">Lines</button><button data-tab="json">JSON</button></div>
-            <div id="tab-lines"><table><thead><tr><th>What was read</th><th>Model alone</th><th>Mandu Check</th></tr></thead><tbody id="rows"></tbody></table></div>
-            <pre id="tab-json" class="hidden"></pre>
-          </div>
-        </div>
+  <section class="demo" aria-label="Live example"><div class="wrap">
+    <div class="spread">
+      <div class="seg" id="pages" role="group" aria-label="Sample page"></div>
+      <div class="seg" id="mode" role="group" aria-label="Who decides">
+        <button data-mode="raw" aria-pressed="true">Model alone</button><button data-mode="full" aria-pressed="false">Mandu Check</button>
       </div>
     </div>
-  </section>
-
-  <!-- Generic read -->
-  <section id="view-read" class="grid hidden">
-    <div class="card">
-      <h2>Read any document</h2>
-      <div class="drop" id="drop2"><input type="file" id="file2" accept="image/jpeg,image/png,image/webp">Drop an image here or click to upload</div>
-      <label class="small">What should it extract? Leave empty for the whole page.</label>
-      <textarea id="prompt" placeholder="For example: list every item with its price as JSON"></textarea>
-      <button class="btn" id="run2" disabled>Read this page</button>
-      <p class="meta">This needs a model backend. The laptop demo mode only knows the sample pages.</p>
+    <div class="grid">
+      <div class="crop"><img id="page" alt=""></div>
+      <div class="stack" aria-live="polite"><p class="verdict" id="verdict">Reading the page…</p><div class="lines" id="lines"></div></div>
     </div>
-    <div class="card"><div class="empty" id="empty2">The text the model reads appears here.</div><pre id="out2" class="hidden"></pre></div>
+    <p class="muted small" style="margin-top:1.25rem" id="source"></p>
+  </div></section>
+
+  <section class="sec wrap" id="proof">
+    <h2>Wrong lines nobody was told about</h2>
+    <p>A silent error is a wrong line that was accepted automatically. We count those first, and coverage second.</p>
+    <div id="results"><p class="muted" style="margin-top:2rem">Loading results…</p></div>
   </section>
 
-  <!-- Results -->
-  <section id="view-results" class="card hidden">
-    <h2>Results on the test split</h2>
-    <div id="resultsBody" class="meta">Loading…</div>
+  <section class="sec tint" id="how"><div class="wrap">
+    <h2>A line has to earn its way through</h2>
+    <ol class="steps">
+      <li><h3>Read</h3><p>Patram 1.5 reads the whole page, copies values as written and flags what it can’t make out.</p></li>
+      <li><h3>Check</h3><p>Known medicine, usual strength, dose pattern, duration and food note, in English, Hindi or Telugu.</p></li>
+      <li><h3>Ask again</h3><p>Strength, dose and duration are read a second time. Both readings have to agree, with enough confidence.</p></li>
+      <li><h3>Decide</h3><p>The line is accepted, or it goes to a pharmacist with the reasons. Nothing is guessed.</p></li>
+    </ol>
+  </div></section>
+
+  <section class="sec wrap" id="console">
+    <h2>A console for the lines that need a person</h2>
+    <ul class="does">
+      <li><h3>Review queue</h3><p>Every doubtful line from every page in one list, beside the page it came from.</p></li>
+      <li><h3>Doubtful fields start empty</h3><p>The pharmacist types what the page says, so a wrong reading is never confirmed by habit.</p></li>
+      <li><h3>Many pages at once</h3><p>Drop a stack of images, paste one from the clipboard or take a photo.</p></li>
+      <li><h3>Full history</h3><p>Who confirmed, corrected or left out each line, and when. Every decision can be undone.</p></li>
+      <li><h3>Ask the prescriber</h3><p>Park a line that the page can’t settle. It stays open until someone resolves it.</p></li>
+      <li><h3>Take it with you</h3><p>Print a checked medicine list, or export lines as CSV and JSON.</p></li>
+    </ul>
   </section>
 
-  <!-- API docs -->
-  <section id="view-api" class="card hidden">
-    <h2>Use it from your own app</h2>
-    <p>Every check is one HTTP call. Interactive docs are at <a href="/docs">/docs</a>.</p>
-    <table>
-      <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
-      <tbody>
-        <tr><td><code>POST /v1/check?profile=prescription</code></td><td>Reads the page and returns every line as accept or review, with reasons and both readings.</td></tr>
-        <tr><td><code>POST /v1/read</code></td><td>Reads any document as Markdown, or extracts what your <code>prompt</code> asks for. No checks.</td></tr>
-        <tr><td><code>GET /v1/profiles</code></td><td>Document types that have checks.</td></tr>
-        <tr><td><code>GET /v1/health</code></td><td>Status, model backend and whether an API key is needed.</td></tr>
-      </tbody>
-    </table>
-    <h2 style="margin-top:18px">Example</h2>
-    <pre id="curl"></pre>
-    <p class="meta">Send your key in the <code>X-API-Key</code> header when the server has keys set. Images up to 10 MB, JPEG, PNG or WebP.</p>
-  </section>
+  <section class="sec tint" id="api"><div class="wrap split">
+    <div><h2>One call from your own app</h2>
+      <p>Send an image. Get every line back as accept or review, with the reasons and both readings.</p>
+      <div class="row" style="margin-top:1.5rem"><a class="btn primary" href="app.html#/api">API guide</a><a class="btn plain" href="/docs">Interactive reference</a></div></div>
+    <pre id="snippet" tabindex="0"></pre>
+  </div></section>
 </main>
 
-<footer>Synthetic sample documents only. Decision support, not a medical device: a person checks every line that is not auto-accepted. Default model: BharatGen Patram 1.5.</footer>
-
-<script>
-const $ = (id) => document.getElementById(id);
-let chosen = null, chosenUrl = null, chosen2 = null;
-$('key').value = localStorage.getItem('mandu_key') || '';
-$('key').addEventListener('change', () => localStorage.setItem('mandu_key', $('key').value));
-const headers = () => $('key').value ? { 'X-API-Key': $('key').value } : {};
-
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
-  ['demo', 'read', 'results', 'api'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
-  $('steps').classList.toggle('hidden', b.dataset.view === 'api' || b.dataset.view === 'results');
-});
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  $('tab-lines').classList.toggle('hidden', b.dataset.tab !== 'lines');
-  $('tab-json').classList.toggle('hidden', b.dataset.tab !== 'json');
-});
-
-function wireDrop(dropId, inputId, onFile) {
-  const d = $(dropId), inp = $(inputId);
-  d.onclick = () => inp.click();
-  inp.onchange = () => inp.files[0] && onFile(inp.files[0]);
-  d.ondragover = (e) => { e.preventDefault(); d.classList.add('hover'); };
-  d.ondragleave = () => d.classList.remove('hover');
-  d.ondrop = (e) => { e.preventDefault(); d.classList.remove('hover'); e.dataTransfer.files[0] && onFile(e.dataTransfer.files[0]); };
-}
-wireDrop('drop', 'file', (f) => { pick(f, URL.createObjectURL(f)); markSample(null); $('drop').lastChild.textContent = f.name; });
-wireDrop('drop2', 'file2', (f) => { chosen2 = f; $('run2').disabled = false; $('drop2').lastChild.textContent = f.name; });
-
-function pick(blob, url) { chosen = blob; chosenUrl = url; $('run').disabled = false; }
-
-function markSample(el) { document.querySelectorAll('.samples img, .pins button').forEach(i => i.classList.toggle('on', i === el)); }
-
-async function loadResults() {
-  const box = $('resultsBody');
-  try {
-    const j = await (await fetch('/v1/results')).json();
-    if (!j.available) { box.textContent = 'No real Patram run has been scored yet. Simulated numbers are never shown here.'; return; }
-    const pct = (x) => (100 * x).toFixed(1) + '%', ci = (a) => ` <span class="meta">(${pct(a[0])} to ${pct(a[1])})</span>`;
-    const label = { raw: 'Patram alone', rules: 'Patram + rules', full: 'Mandu Check' };
-    box.classList.remove('meta');
-    box.innerHTML = '<table><thead><tr><th>Level</th><th>Auto-accepted</th><th>Silent errors</th><th>Silent error rate (95% CI)</th><th>Coverage (95% CI)</th><th>To review</th><th>Medicines wrongly dropped</th></tr></thead><tbody>' +
-      ['raw', 'rules', 'full'].map(t => { const s = j.levels[t], i = j.intervals_95[t];
-        return `<tr><td><b>${label[t]}</b></td><td>${s.accepted}</td><td>${s.silent_errors}</td><td>${pct(s.silent_error_rate)}${ci(i.silent_error_rate)}</td><td>${pct(s.coverage)}${ci(i.coverage)}</td><td>${s.sent_to_review}</td><td>${s.wrongly_dropped ?? "–"}</td></tr>`; }).join('') +
-      '</tbody></table><p class="meta">A silent error is a wrong line that was auto-accepted. Coverage is the share of readable lines accepted correctly. ' +
-      (j.levels.full.silent_errors ? '' : `No errors in ${j.levels.full.accepted} accepted lines does not prove a zero error rate. `) +
-      'Reproduce with <code>python eval.py</code>.</p>';
-  } catch (e) { box.textContent = 'Results could not be loaded.'; }
-}
-
-async function loadSamples() {
-  try {
-    const r = await fetch('/v1/samples?limit=24'); const j = await r.json();
-    $('samples').innerHTML = '';
-    j.samples.forEach(s => {
-      const img = document.createElement('img');
-      img.src = s.image; img.alt = s.id + ': ' + s.tags.join(', '); img.title = s.id + '\n' + s.tags.join(', ');
-      let el = img;
-      if (s.demo) { el = document.createElement('button'); el.append(img, s.demo); }
-      el.onclick = async () => {
-        markSample(el);
-        const b = await (await fetch(s.image)).blob();
-        pick(new File([b], s.id + '.jpg', { type: 'image/jpeg' }), s.image);
-        if (s.demo) $('run').click();
-      };
-      $(s.demo ? 'pins' : 'samples').appendChild(el);
-    });
-  } catch (e) { $('samples').textContent = 'Samples could not be loaded.'; }
-}
-
-async function loadHealth() {
-  try {
-    const j = await (await fetch('/v1/health')).json();
-    let t = 'Backend: ' + j.backend + (j.model ? ' (' + j.model + ')' : '');
-    if (j.note) t += '. ' + j.note;
-    if (j.auth === 'api_key') t += ' An API key is required.';
-    $('backend').textContent = t;
-  } catch (e) { $('backend').textContent = 'The API is not reachable.'; }
-  $('curl').textContent =
-`curl -X POST "${location.origin}/v1/check?profile=prescription" \\
-  -H "X-API-Key: YOUR_KEY" \\
-  -F "file=@prescription.jpg"`;
-}
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const badge = (d) => `<span class="chip ${d === 'drop' ? 'drop-d' : d}">${d === 'accept' ? 'Accept' : d === 'review' ? 'Review' : 'Dropped'}</span>`;
-const food = { after_food: 'after food', before_food: 'before food', none: '' };
-const FIELD = { name: 'medicine', strength: 'strength', unit: 'unit', frequency: 'dose pattern', duration_days: 'days', timing: 'food note' };
-const truthText = (t) => Object.keys(t.expected).length
-  ? 'Page says ' + Object.entries(t.expected).map(([f, v]) => `${FIELD[f]}: ${f === 'timing' ? (food[v] || 'nothing') : v}`).join(', ')
-  : { 'crossed out': 'This line is crossed out', 'smudged field': 'The strength is smudged and cannot be read', 'blank field': 'The duration is blank on the page' }[t.error] || 'This line is not on the page';
-
-$('run').onclick = async () => {
-  $('run').disabled = true; $('run').textContent = 'Checking…';
-  const fd = new FormData(); fd.append('file', chosen);
-  try {
-    const r = await fetch('/v1/check?profile=prescription', { method: 'POST', body: fd, headers: headers() });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.detail || r.statusText);
-    $('empty').classList.add('hidden'); $('out').classList.remove('hidden');
-    $('previewImg').src = chosenUrl;
-    const s = j.summary;
-    $('chips').innerHTML = `<span class="chip accept">${s.accept} accepted</span><span class="chip review">${s.review} to review</span>` +
-      (s.drop ? `<span class="chip drop-d">${s.drop} crossed out</span>` : '');
-    $('status').textContent = (s.status === 'all_accepted' ? 'Every line passed the checks.' :
-      s.status === 'no_lines_read' ? 'No medicine lines could be read. The whole page goes to a person.' :
-      'Some lines need a person to look.') + ` ${j.seconds}s, ${j.backend.backend} backend.`;
-    $('simulated').classList.toggle('hidden', j.backend.answers_from !== 'mock');
-    // Only sample pages carry known answers, so only they can say what was right or wrong.
-    const known = j.lines.some(l => l.truth);
-    const wrong = (key) => j.lines.filter(l => l.truth && !l.truth.correct && l[key] === 'accept').length;
-    const rawWrong = wrong('raw_decision'), slipped = wrong('decision');
-    $('caught').classList.toggle('hidden', !known);
-    $('caught').textContent = !rawWrong ? 'The model alone accepted no wrong lines on this page.' :
-      `The model alone would accept ${rawWrong} wrong line${rawWrong > 1 ? 's' : ''}. Mandu Check stopped ${rawWrong - slipped} of ${rawWrong}.`;
-    const lost = (l, d) => d === 'drop' && l.truth && !['crossed out', 'line not on the page'].includes(l.truth.error);
-    const mark = (l, d) => lost(l, d) ? '<span class="chip wrong">Dropped, wrong</span><div class="bad">This line is not crossed out</div>'
-      : d === 'accept' && l.truth && !l.truth.correct
-      ? `<span class="chip wrong">Accepted, wrong</span><div class="bad">${esc(truthText(l.truth))}</div>` : badge(d);
-    $('rows').innerHTML = j.lines.map(l => {
-      const m = l.medicine, a = l.as_read;
-      const name = esc(m.name || a.name || '?') + (m.strength ? ' ' + esc(m.strength) + ' ' + esc(m.unit) : (a.strength ? ' ' + esc(a.strength) + '?' : ''));
-      const dose = [m.frequency || a.frequency, m.duration_days ? m.duration_days + ' days' : a.duration, food[m.food_timing] ?? a.timing].filter(Boolean).map(esc).join(' · ');
-      const why = l.reasons.length ? '<ul>' + l.reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<span class="meta">All checks passed</span>';
-      return `<tr><td><b>${name}</b><br>${dose}</td><td>${mark(l, l.raw_decision)}</td><td>${mark(l, l.decision)}<div style="margin-top:6px">${why}</div></td></tr>`;
-    }).join('') || '<tr><td colspan="3" class="meta">No lines read.</td></tr>';
-    $('tab-json').textContent = JSON.stringify(j, null, 2);
-  } catch (e) {
-    $('empty').classList.remove('hidden'); $('out').classList.add('hidden');
-    $('empty').innerHTML = '<span class="error">' + esc(e.message) + '</span>';
-  } finally { $('run').disabled = false; $('run').textContent = 'Check this page'; }
-};
-
-$('run2').onclick = async () => {
-  $('run2').disabled = true; $('run2').textContent = 'Reading…';
-  const fd = new FormData(); fd.append('file', chosen2); if ($('prompt').value) fd.append('prompt', $('prompt').value);
-  try {
-    const r = await fetch('/v1/read', { method: 'POST', body: fd, headers: headers() });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.detail || r.statusText);
-    $('empty2').classList.add('hidden'); $('out2').classList.remove('hidden'); $('out2').textContent = j.text;
-  } catch (e) { $('empty2').classList.remove('hidden'); $('out2').classList.add('hidden'); $('empty2').innerHTML = '<span class="error">' + esc(e.message) + '</span>'; }
-  finally { $('run2').disabled = false; $('run2').textContent = 'Read this page'; }
-};
-
-loadSamples(); loadHealth(); loadResults();
-</script>
+<footer><div class="wrap stack">
+  <p>Decision support, not a medical device. A pharmacist checks every line that is not accepted. Use only synthetic or permitted documents. Every page shown here is a synthetic sample.</p>
+  <p>Built on BharatGen’s Patram 1.5 for the Patram Innovision Hackathon. <i lang="te-Latn">Mandu</i> means medicine in Telugu.</p>
+</div></footer>
 </body>
 </html>
