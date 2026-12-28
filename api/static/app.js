@@ -1,6 +1,6 @@
 import { $, LOGO, api, applyTheme, checkPage, esc, icon, medSig, medTitle, pct, plural, sampleBlob, setting, tag, truthText, verdict } from './common.js';
 import { FIELD_LABEL, FOOD, docState, finalValues, flagged, isCrossedOut, lineState, modelWrong, prefill, stats, summaryPages, toCsv, validate } from './logic.js';
-import { ROLES, explain } from './roles.js';
+import { ROLES, dose, explain } from './roles.js';
 import { mountViewer } from './viewer.js';
 
 /* ---------- Workspace: kept in this browser's IndexedDB, nowhere else ---------- */
@@ -304,9 +304,10 @@ const VIEWS = {
     return `<div><h1>Doctor summary</h1><p>Choose the earlier prescriptions of one patient. The doctor gets one clear list: what is proven, what differs, and what nobody could read for certain.</p></div>
       ${list.length > 1 && list.some((d) => d.tags.length) ? `<div class="notice info">${icon('info')}<div>Sample pages belong to different made-up patients. They are put together here only to show how this works.</div></div>` : ''}
       <div class="cols"><section class="panel c5"><header><h2>Earlier pages</h2><button class="btn primary" data-act="summarise" ${list.length ? '' : 'disabled'}>${list.length ? `Summarise ${plural(list.length, 'page')}` : 'Choose pages'}</button></header>
+        <label class="field" style="margin-bottom:.75rem"><span>Patient’s age in years</span><input type="number" id="age" min="0" max="120" step="1" value="${esc(ui.age)}"><span class="hint" style="font-weight:400">Under 18, no line is accepted without a person.</span></label>
         ${docs.length ? `<ul class="feed">${docs.map((d) => `<li><button class="row grow" style="flex-wrap:nowrap" data-act="sumpick" data-id="${d.id}" aria-pressed="${ui.forSummary.has(d.id)}">${icon(ui.forSummary.has(d.id) ? 'check' : 'plus')}<span class="grow">${esc(d.name)}<span class="muted small"> ${plural(d.result.lines.length, 'line')}</span></span>${tag(...DOC_TAG[docState(d)])}</button></li>`).join('')}</ul>`
           : empty('No pages yet', 'Check the patient’s earlier prescriptions first.', '<a class="btn" href="#/new">Check pages</a>')}</section>
-      <div class="c7 stack">${fresh ? briefHtml(ui.brief.res) : '<section class="panel"><p class="muted">The summary appears here.</p></section>'}</div></div>`;
+      <div class="c7 stack">${fresh ? briefHtml(ui.brief.res) : '<section class="panel"><p class="muted">The summary appears here.</p></section>'}</div></div>${fresh ? briefSheet(ui.brief.res) : ''}`;
   },
 
   read() {
@@ -390,15 +391,28 @@ const VIEWS = {
   },
 };
 
-const summaryBody = () => JSON.stringify({ pages: summaryPages(docs.filter((d) => ui.forSummary.has(d.id))) });
+const summaryBody = () => JSON.stringify({ age: ui.age === '' ? null : Number(ui.age), pages: summaryPages(docs.filter((d) => ui.forSummary.has(d.id))) });
 function briefHtml(r) {
   const n = r.open.length + r.unread_pages.length;
-  return `<div class="notice ${n ? '' : 'info'}">${icon(n ? 'alert' : 'check')}<div>${n ? `Not complete: ${plural(n, 'item')} below could not be proven. Ask the patient or see the page.` : 'Every line on these pages was proven or confirmed.'}</div></div>
+  return `<div class="row"><button class="btn primary" data-act="print">${icon('print')}Save as PDF or print</button></div><div class="notice ${n ? '' : 'info'}">${icon(n ? 'alert' : 'check')}<div>${n ? `Not complete: ${plural(n, 'item')} below could not be proven. Ask the patient or see the page.` : 'Every line on these pages was proven or confirmed.'}</div></div>
+    ${r.care_note ? `<div class="notice ${r.care === 'child' ? 'bad' : ''}">${icon('info')}<div>${esc(r.care_note)}</div></div>` : ''}
     ${r.ai.used ? `<section class="panel"><header><h2>In short</h2><span class="muted small">Grouped by ${esc(r.ai.model)}. Doses filled in from checked lines.</span></header>${r.ai.sentences.map((s) => `<p>${esc(s)}</p>`).join('')}</section>` : ''}
     <section class="panel"><header><h2>${plural(r.medicines.length, 'proven medicine')}</h2></header>${r.medicines.length ? `<div class="lines">${r.medicines.map((m) => `<div><div class="row"><b>${esc(m.name)}</b>${m.differs ? tag('warn', 'alert', 'Differs between pages') : m.entries.length > 1 ? tag('info', 'docs', `Same on ${plural(m.entries.length, 'line')}`) : ''}</div>
       ${m.entries.map((e) => `<div class="small">${esc(e.text)} <span class="muted">(${esc(e.page)}, line ${e.line}, ${e.by === 'checks' ? 'passed every check' : 'confirmed by a person'})</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="muted">Nothing on these pages is proven yet.</p>'}</section>
     ${n ? `<section class="panel"><header><h2>Ask or check</h2></header><ul class="feed">${r.open.map((o) => `<li>${icon('eye')}<div>${esc(o.page)}, line ${o.line}: ${o.looks_like ? `looks like ${esc(o.looks_like)}, not confirmed` : 'medicine not read'}<div class="muted small">${esc(o.reasons.join('; ') || 'Not complete')}</div></div></li>`).join('')}${r.unread_pages.map((p) => `<li>${icon('alert')}<div>${esc(p)}: nothing could be read</div></li>`).join('')}</ul></section>` : ''}
     <p class="muted small">${r.ai.used ? '' : `No AI wording: ${esc(r.ai.why_not)}. The facts above do not need it. `}${esc(r.disclaimer)}</p>`;
+}
+
+/** The same summary as one plain sheet: the browser's print dialog saves it as a PDF, in any script. */
+function briefSheet(r) {
+  const n = r.open.length + r.unread_pages.length, sample = docs.some((d) => ui.forSummary.has(d.id) && d.tags.length);
+  const row = (m, e) => `<tr><td><b>${esc(m.name)}</b>${m.differs ? '<br>Pages differ: check' : ''}</td><td>${esc(e.strength)} ${esc(e.unit)}</td><td>${esc(dose(e.frequency)?.text || e.frequency)}</td><td>${esc(plural(e.duration_days, 'day'))}</td><td>${esc(FOOD[e.food_timing])}</td><td>${esc(e.page)}, line ${e.line}</td></tr>`;
+  return `<section class="print"><h1>Earlier medicines, for the doctor</h1>
+    <p>Age: <b>${r.age === null ? 'not given' : r.age}</b>. Pages read: <b>${r.pages}</b>. Prepared ${when(Date.now())}. ${n ? `<b>NOT COMPLETE: ${plural(n, 'item')} still to check.</b>` : 'Every line was proven or confirmed.'}</p>
+    ${r.care_note ? `<p><b>${esc(r.care_note)}</b></p>` : ''}${r.ai.sentences.map((s) => `<p>${esc(s)}</p>`).join('')}
+    <h2>1. Read with certainty</h2>${r.medicines.length ? `<table><thead><tr><th>Medicine</th><th>Strength</th><th>When</th><th>How long</th><th>Food</th><th>From</th></tr></thead><tbody>${r.medicines.flatMap((m) => m.entries.map((e) => row(m, e))).join('')}</tbody></table>` : '<p>Nothing yet.</p>'}
+    ${n ? `<h2>2. Ask the patient or see the page</h2><table><thead><tr><th>Page</th><th>Looks like (not confirmed)</th><th>Why</th></tr></thead><tbody>${r.open.map((o) => `<tr><td>${esc(o.page)}, line ${o.line}</td><td>${esc(o.looks_like || 'Not read')}</td><td>${esc(o.reasons.join('; ') || 'Not complete')}</td></tr>`).join('')}${r.unread_pages.map((p) => `<tr><td>${esc(p)}</td><td>Not read</td><td>Nothing could be read</td></tr>`).join('')}</tbody></table>` : ''}
+    <p>${esc(r.disclaimer)} These are earlier prescriptions, not proof of what the patient takes today. Not a medical device. ${sample ? 'SYNTHETIC SAMPLE.' : ''}</p></section>`;
 }
 
 /** The page explained for one kind of reader (roles.js decides what each may see). */
@@ -435,7 +449,7 @@ function documentView(id, n) {
 }
 
 /* ---------- Shell and routing ---------- */
-const ui = { q: '', mq: '', status: 'all', tag: '', picked: new Set(), forSummary: new Set(), brief: null, all: false, tab: 'lines', lang: 'curl', text: '' };
+const ui = { q: '', mq: '', status: 'all', tag: '', picked: new Set(), forSummary: new Set(), brief: null, age: '', all: false, tab: 'lines', lang: 'curl', text: '' };
 const NAV = [['overview', 'home', 'Overview'], ['queue', 'queue', 'Review queue'], ['documents', 'docs', 'Pages'], ['summary', 'text', 'Doctor summary'], ['new', 'plus', 'Check pages'], ['read', 'camera', 'Read a document'], ['medicines', 'pill', 'Medicines and checks'], ['results', 'chart', 'Results'], ['api', 'code', 'API'], ['settings', 'gear', 'Settings']];
 const route = () => { const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/'); return { name: VIEWS[name] ? name : 'overview', args }; };
 function shell() {
@@ -516,6 +530,7 @@ const lineOf = (el) => { const c = el.closest('[data-line]'), d = docs.find((x) 
 const ACT = {
   sumpick: (b) => { ui.forSummary.has(b.dataset.id) ? ui.forSummary.delete(b.dataset.id) : ui.forSummary.add(b.dataset.id); render(); },
   summarise: async (b) => {
+    if (!$('#age').reportValidity()) return;
     const body = summaryBody();
     b.disabled = true; b.textContent = 'Preparing the summary';
     try { ui.brief = { body, res: await api('/v1/summary', body) }; } catch (e) { toast(e.message); }
@@ -568,6 +583,11 @@ document.addEventListener('submit', async (e) => {
   }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'age') { // no re-render: it would replace the button under a click. The old summary goes, since it was for another age.
+    const v = e.target.value; ui.age = /^\d+$/.test(v) && Number(v) <= 120 ? v : '';
+    e.target.setCustomValidity(v && !ui.age ? 'Enter whole years, 0 to 120.' : ''); e.target.reportValidity();
+    ui.brief = null; $('.view > .print')?.remove(); $('.c7.stack').innerHTML = '<section class="panel"><p class="muted">Press Summarise to use this age.</p></section>';
+  }
   const id = e.target.id;
   if (id === 'q' || id === 'mq') { ui[id] = e.target.value; const at = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(at, at); }
   if (e.target.name === 'name' && e.target.form?.dataset.line) {

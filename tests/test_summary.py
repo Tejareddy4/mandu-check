@@ -46,6 +46,15 @@ def test_only_proven_lines_become_facts():
     assert not build([{"name": "blurred", "lines": []}])["complete"]
 
 
+def test_age_only_adds_care():
+    child, adult = build(PAGES, 17), build(PAGES, 18)
+    assert not child["medicines"] and len(child["open"]) == 5 and not child["complete"]
+    assert adult["medicines"] == build(PAGES)["medicines"] and adult["care"] == "adult"
+    assert build(PAGES, 65)["care"] == "older" and build(PAGES)["care"] == "unknown" and build(PAGES, 0)["care"] == "child"
+    ok = [{"name": "p", "lines": [line(1, "Paracetamol", decision="confirmed")]}]
+    assert build(ok, 4)["complete"]
+
+
 def test_good_answer_is_filled_from_checked_text():
     g = Fake("Commonly used for diabetes: {M1}.", "Commonly used for fever: {M2}.")
     r = summarise(PAGES, g)

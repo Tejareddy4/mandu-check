@@ -354,4 +354,5 @@ dialog::backdrop { background: rgb(0 0 0 / .32); }
   body { background: #fff; }
   .side, .top, .view > :not(.print), #toast, dialog { display: none !important; }
   .app { display: block; } .print { display: block; }
+  .print h2 { margin-top: 1rem; } .print p { margin: .4rem 0; } .print td, .print th { padding: .35rem .5rem .35rem 0; vertical-align: top; } .print tr { break-inside: avoid; }
 }

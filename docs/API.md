@@ -145,7 +145,8 @@ doctor gets one list before the consultation.
 ```
 
 For a line a person has decided, set `decision` to `confirmed` (with the corrected `medicine`) or
-`left_out`. The answer has `medicines` (proven lines, with `differs` when pages disagree), `open`
+`left_out`. Add `age` (years) when you know it: under 18, no line is accepted without a person, and
+from 65 the summary asks for extra care. Age never lets a line through. The answer has `medicines` (proven lines, with `differs` when pages disagree), `open`
 (lines nobody has proven), `unread_pages`, `complete` and `ai`.
 
 Patram does all the reading. Gemini is optional and only arranges the result into sentences. Set

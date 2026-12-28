@@ -39,34 +39,49 @@ Rules:
 Return JSON: {"sentences": ["..."]}"""
 
 
+# Age only ever adds care: it can hold a line back, never let one through.
+CHILD_REASON = "the patient is under 18: a person must confirm every dose"
+CARE = {
+    "unknown": "The patient's age was not given, so nothing here was checked for age.",
+    "child": "Under 18. Children's doses depend on age and weight, so no line is accepted without a person.",
+    "older": "65 or over. Older people can need different doses. Please review every line with that in mind.",
+    "adult": "",
+}
+
+
+def age_group(age: int | None) -> str:
+    return "unknown" if age is None else "child" if age < 18 else "older" if age >= 65 else "adult"
+
+
 def _text(m: dict) -> str:
     n = int(m["duration_days"])
     return f"{m['name']} {m['strength']} {m['unit']}, {m['frequency']}, {n} day{'' if n == 1 else 's'}, {FOOD[m['food_timing']]}"
 
 
-def build(pages: list[dict]) -> dict:
+def build(pages: list[dict], age: int | None = None) -> dict:
     """The facts, with no model involved. `pages` are /v1/check results, each with a `name`."""
-    medicines, still_open = {}, []
+    medicines, still_open, group = {}, [], age_group(age)
     for page in pages:
         for line in page["lines"]:
             if line["decision"] in SKIPPED:
                 continue
             m = line["medicine"]
             complete = all(m.get(f) not in (None, "") for f in FIELDS) and m["food_timing"] in FOOD
-            if line["decision"] in SETTLED and complete:
+            held = group == "child" and line["decision"] == "accept"
+            if line["decision"] in SETTLED and complete and not held:
                 med = medicines.setdefault(m["name"].strip().lower(), {"name": m["name"].strip(), "entries": []})
                 med["entries"].append({"page": page["name"], "line": line["line"], "text": _text(m),
                                        "by": "a person" if line["decision"] == "confirmed" else "checks",
-                                       "key": [m[f] for f in FIELDS[1:]]})
+                                       **{f: m[f] for f in FIELDS[1:]}})
             else:
                 still_open.append({"page": page["name"], "line": line["line"],
-                                   "looks_like": m.get("name") or None, "reasons": line.get("reasons") or []})
+                                   "looks_like": m.get("name") or None, "reasons": (line.get("reasons") or []) + [CHILD_REASON] * held})
     out = []
     for i, med in enumerate(sorted(medicines.values(), key=lambda x: x["name"].lower()), 1):
-        differs = len({json.dumps(e.pop("key")) for e in med["entries"]}) > 1
+        differs = len({tuple(e[f] for f in FIELDS[1:]) for e in med["entries"]}) > 1
         out.append({"id": f"M{i}", **med, "differs": differs})
     empty = [p["name"] for p in pages if not p["lines"]]
-    return {"pages": len(pages), "medicines": out, "open": still_open, "unread_pages": empty,
+    return {"age": age, "care": group, "care_note": CARE[group], "pages": len(pages), "medicines": out, "open": still_open, "unread_pages": empty,
             "complete": not still_open and not empty}
 
 
@@ -137,9 +152,9 @@ class Gemini:
             raise ValueError("Gemini returned no text")
 
 
-def summarise(pages: list[dict], gemini: Gemini | None = None) -> dict:
+def summarise(pages: list[dict], gemini: Gemini | None = None, age: int | None = None) -> dict:
     """The facts, plus Gemini's arrangement of them when it is on and its answer passes every check."""
-    res = build(pages)
+    res = build(pages, age)
     ai = {"used": False, "model": gemini.model if gemini else None, "sentences": [], "why_not": None}
     if not gemini or not gemini.key:
         ai["why_not"] = "AI wording is off"

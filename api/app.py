@@ -198,6 +198,7 @@ class SummaryPage(BaseModel):
 
 class SummaryRequest(BaseModel):
     pages: list[SummaryPage] = Field(min_length=1, max_length=20)
+    age: int | None = Field(None, ge=0, le=120, description="Patient's age in years. Under 18, no line is accepted without a person.")
 
 
 gemini = Gemini()
@@ -210,7 +211,7 @@ def summary(body: SummaryRequest, _key=Depends(require_key)):
     Send each /v1/check result with a `name`. Set `decision` to `confirmed` (with the corrected medicine)
     or `left_out` for lines a person has decided. Unproven lines come back under `open`, never as medicines.
     """
-    return summarise([p.model_dump() for p in body.pages], gemini)
+    return summarise([p.model_dump() for p in body.pages], gemini, body.age)
 
 
 @app.get("/v1/samples", tags=["demo"])
