@@ -40,6 +40,7 @@ outputs before that (the site says which). To read new documents, pick a model b
 | `MANDU_BACKEND` | What it needs | Settings |
 |---|---|---|
 | `cached` | nothing | none |
+| `playground` | a key from playground.bharatgen.com/vision/keys (BharatGen's hosted Patram 1.5, uses credits) | `PATRAM_API_KEY`; optional `MANDU_OPENAI_BASE_URL` and `MANDU_OPENAI_MODEL` if the Code example on the playground shows a different host or model name |
 | `openai` | any OpenAI-compatible chat endpoint that takes images | `MANDU_OPENAI_BASE_URL` (default `http://localhost:8001/v1`, so the model server and this API don't share port 8000), `MANDU_OPENAI_MODEL`, `MANDU_OPENAI_API_KEY` (leave empty for a local server), `MANDU_OPENAI_LOGPROBS=1` |
 | `patram` | a 16 GB+ GPU, `torch`, `transformers==4.57.6`, `accelerate`, and `HF_TOKEN` with access to the gated Patram repo | `PATRAM_MODEL` |
 
@@ -47,6 +48,13 @@ Serving Patram for the `openai` backend: run it with vLLM using the launch scrip
 model card, then point `MANDU_OPENAI_BASE_URL` at it. Confidence checks use token log-probabilities.
 If a server doesn't return them, the response says `"confidence_checks": false`, and the
 agreement and rule checks still apply.
+
+Run the hackathon passes through the hosted API instead of a GPU:
+
+```powershell
+$env:PATRAM_API_KEY = "<your key>"
+python -m mandu_check.patram_run --backend playground --pass 1 --limit 3 --out outputs/playground_test
+```
 
 ## Service settings
 

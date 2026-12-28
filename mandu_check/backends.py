@@ -3,6 +3,8 @@
 Pick one with the MANDU_BACKEND environment variable:
 
   patram   - Patram 1.5 loaded locally with transformers (needs a GPU and HF_TOKEN)
+  playground - BharatGen's hosted Patram 1.5 API (the key from playground.bharatgen.com/vision/keys).
+             Set PATRAM_API_KEY. The endpoint is OpenAI-compatible.
   openai   - any OpenAI-compatible vision endpoint: Patram served by vLLM, or another
              vision model. Set MANDU_OPENAI_BASE_URL, MANDU_OPENAI_MODEL, MANDU_OPENAI_API_KEY.
   cached   - no model at all: answers for the bundled synthetic sample pages from cached
@@ -19,6 +21,7 @@ import io
 import json
 import os
 import threading
+import urllib.error
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
@@ -54,6 +57,15 @@ class PatramLocal(Backend):
         return {"backend": self.name, "model": os.getenv("PATRAM_MODEL", "bharatgenai/Patram1.5-7B")}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect, so the API key is only ever sent to the host it was set for."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class OpenAICompatible(Backend):
     """Chat-completions call with the page as a base64 image. Uses token logprobs for
     confidence when the server returns them; otherwise confidence checks are skipped
@@ -85,12 +97,31 @@ class OpenAICompatible(Backend):
         }
         if self.confidence_available:
             body["logprobs"] = True
-        req = urllib.request.Request(self.base_url + "/chat/completions", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json",
-                                              **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})})
+        payload = json.dumps(body).encode()
+        headers = {"Content-Type": "application/json",
+                   **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})}
         t0 = time.time()
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            out = json.loads(r.read().decode())
+        out, last_err = None, None
+        for attempt in range(4):
+            req = urllib.request.Request(self.base_url + "/chat/completions", data=payload, headers=headers)
+            try:
+                with _OPENER.open(req, timeout=self.timeout) as r:
+                    out = json.loads(r.read().decode())
+                break
+            except urllib.error.HTTPError as e:
+                detail = e.read()[:300].decode(errors="replace")
+                if self.api_key:
+                    detail = detail.replace(self.api_key, "[key]")
+                last_err = OSError(f"HTTP {e.code} from {self.base_url}: {detail}")
+                if e.code in (429, 500, 502, 503, 504):
+                    time.sleep(2 * (attempt + 1) ** 2)
+                    continue
+                raise last_err
+            except (urllib.error.URLError, TimeoutError) as e:
+                last_err = OSError(f"could not reach {self.base_url}: {getattr(e, 'reason', e)}")
+                time.sleep(2 * (attempt + 1))
+        if out is None:
+            raise last_err
         choice = out["choices"][0]
         text = (choice.get("message") or {}).get("content") or ""
         probs = []
@@ -107,6 +138,20 @@ class OpenAICompatible(Backend):
     def describe(self):
         return {"backend": self.name, "model": self.model, "base_url": self.base_url,
                 "confidence_from_logprobs": self.confidence_available}
+
+
+class Playground(OpenAICompatible):
+    """BharatGen's hosted Patram 1.5. The default host is the one public projects use; check it
+    against the Code example on playground.bharatgen.com and override with MANDU_OPENAI_BASE_URL."""
+    name = "playground"
+
+    def __init__(self):
+        super().__init__()
+        self.base_url = os.getenv("MANDU_OPENAI_BASE_URL", "https://api-fnvaqy8u.bharatgen.com/v1").rstrip("/")
+        self.model = os.getenv("MANDU_OPENAI_MODEL", "patram1.5-7B")
+        self.api_key = os.getenv("PATRAM_API_KEY") or os.getenv("MANDU_OPENAI_API_KEY", "")
+        if not self.api_key:
+            raise RuntimeError("Set PATRAM_API_KEY to your key from playground.bharatgen.com/vision/keys.")
 
 
 class Cached(Backend):
@@ -164,6 +209,8 @@ def make_backend(name: str | None = None) -> Backend:
         return PatramLocal()
     if name == "openai":
         return OpenAICompatible()
+    if name == "playground":
+        return Playground()
     if name == "cached":
         return Cached()
-    raise ValueError(f"unknown MANDU_BACKEND '{name}' (use patram, openai or cached)")
+    raise ValueError(f"unknown MANDU_BACKEND '{name}' (use playground, patram, openai or cached)")

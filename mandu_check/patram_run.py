@@ -116,6 +116,8 @@ def main():
     ap.add_argument("--data", default=str(ROOT / "data" / "synth"))
     ap.add_argument("--out", default=str(ROOT / "outputs"))
     ap.add_argument("--limit", type=int, default=0, help="only the first N pages (smoke test)")
+    ap.add_argument("--backend", default=os.getenv("MANDU_BACKEND", "patram"),
+                    help="patram (local GPU), playground (BharatGen hosted API, needs PATRAM_API_KEY) or openai")
     args = ap.parse_args()
 
     data, out = Path(args.data), Path(args.out)
@@ -123,7 +125,11 @@ def main():
     cases = [json.loads(l) for l in (data / "ground_truth.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     if args.limit:
         cases = cases[: args.limit]
-    model = Patram()
+    if args.backend == "patram":
+        model = Patram()
+    else:
+        from mandu_check.backends import make_backend
+        model = make_backend(args.backend)
 
     if args.which == 1:
         path = out / "pass1.jsonl"
