@@ -58,10 +58,10 @@ export async function api(path, body) {
   if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `The service answered with an error (${r.status}).`);
   return j;
 }
-export async function checkPage(blob, name) {
+export async function checkPage(blob, name, profile = 'prescription') {
   const fd = new FormData();
   fd.append('file', blob, name);
-  return api('/v1/check?profile=prescription', fd);
+  return api(`/v1/check?profile=${profile}`, fd);
 }
 export async function sampleBlob(id) {
   const r = await fetch(`/v1/samples/${id}/image`);

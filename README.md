@@ -169,6 +169,28 @@ to report the same outputs. No threshold or rule changed.
   ("TDS 7d" for "7d"). We keep it as a safety net for misread strengths and doses, which these pages
   did not produce.
 
+**Lab reports (second document type)**
+
+Real Patram 1.5 outputs on 40 synthetic printed lab reports, scored once, with no threshold tuned for them:
+263 readable rows and 19 rows smudged or blank on purpose.
+
+| level | auto-accepted | silent errors | readable rows accepted correctly |
+|---|---|---|---|
+| raw Patram | 263 | 1 | 99.6% |
+| + rules | 234 | **0** | 89.0% |
+| full Mandu Check | 212 | **0** | 80.6% |
+
+- Patram read every readable number correctly. Its one error was a unit, "/cummm" for "/cumm" on `lab_017`.
+  On these clean pages the checks cost coverage and prevent little. With 0 errors in 212 rows, the true
+  rate could still be up to about 1.4%.
+- When H or L is printed right after a result, Patram often returns "232 H" as the number. The checks send those
+  rows to a person. We saw this while scoring, so we left the rule alone.
+- Our first raw count was 24, because the scorer marked "232 H" as wrong (22 rows) and did not know Patram's
+  own "illegible" tag (1 row). We corrected that in Patram's favour. The checked levels did not change.
+- "Above" or "below" comes only from the range printed on the report. Mandu Check has no medical ranges of its own.
+
+Re-score without a GPU: `python -m mandu_check.lab score`.
+
 While checking the dev and calibration pages, before scoring the test split, we fixed a bug in our own
 food-note parser: it rejected "(A/F)" and "(B/F)" because of the brackets.
 
@@ -187,12 +209,14 @@ food-note parser: it rejected "(A/F)" and "(B/F)" because of the brackets.
 | `api/static/` | website (`index.html`) and review console (`app.html`), plain HTML, CSS and JavaScript with no build step |
 | `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
 | `mandu_check/summary.py` | one summary for the doctor from several checked pages; optional Gemini wording that cannot write a dose |
+| `mandu_check/lab.py`, `data/lab/`, `outputs/lab.jsonl` | lab report pages, checks, saved Patram answers and score |
 | `config/medicines.json` | medicine names and usual strengths used by the generator and checker |
 
 ## Limits
 
 - Synthetic pages are cleaner than many real ones. Real handwriting will be harder.
 - The medicine list is small (32 generics) and only covers tablets and capsules.
+- Lab reports: 22 common tests, clean printed pages only. Discharge summaries and scans are not checked at all.
 - Confidence comes from token probabilities, which are a rough signal.
 - Not a medical device. A pharmacist stays in the loop for every line that is not auto-accepted.
 

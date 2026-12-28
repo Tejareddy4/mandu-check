@@ -41,6 +41,7 @@ Return JSON: {"sentences": ["..."]}"""
 
 # Age only ever adds care: it can hold a line back, never let one through.
 CHILD_REASON = "the patient is under 18: a person must confirm every dose"
+CHILD_LAB = "the patient is under 18: a person must check that the printed range is for this age"
 CARE = {
     "unknown": "The patient's age was not given, so nothing here was checked for age.",
     "child": "Under 18. Children's doses depend on age and weight, so no line is accepted without a person.",
@@ -58,8 +59,27 @@ def _text(m: dict) -> str:
     return f"{m['name']} {m['strength']} {m['unit']}, {m['frequency']}, {n} day{'' if n == 1 else 's'}, {FOOD[m['food_timing']]}"
 
 
-def build(pages: list[dict], age: int | None = None) -> dict:
-    """The facts, with no model involved. `pages` are /v1/check results, each with a `name`."""
+def lab_facts(labs: list[dict], age: int | None) -> tuple[list[dict], list[dict]]:
+    """Accepted lab rows, copied as printed, and the rows that a person must look at."""
+    results, still_open, child = [], [], age_group(age) == "child"
+    for page in labs:
+        for r in page["lines"]:
+            a = r["as_read"]
+            complete = r["test"] and r["status"] in ("above", "below", "within") and all(a.get(f) for f in ("result", "unit", "range"))
+            if r["decision"] == "accept" and complete and not child:
+                results.append({"page": page["name"], "line": r["line"], "test": r["test"], "result": a["result"],
+                                "unit": a["unit"], "range": a["range"], "status": r["status"]})
+            else:
+                # Show what was read: an abnormal result must not vanish behind "not a plain number".
+                name, got = r["test"] or a.get("test"), a.get("result")
+                seen = f", read as {got} {a.get('unit') or ''}".rstrip() if got and "illegible" not in got.lower() else ""
+                still_open.append({"page": page["name"], "line": r["line"], "looks_like": f"{name or 'a test'}{seen}" if name or seen else None,
+                                   "reasons": (r.get("reasons") or []) + [CHILD_LAB] * (child and r["decision"] == "accept")})
+    return sorted(results, key=lambda r: (r["status"] == "within", r["test"].lower())), still_open
+
+
+def build(pages: list[dict], age: int | None = None, labs: list[dict] = ()) -> dict:
+    """The facts, with no model involved. `pages` and `labs` are /v1/check results, each with a `name`."""
     medicines, still_open, group = {}, [], age_group(age)
     for page in pages:
         for line in page["lines"]:
@@ -80,8 +100,10 @@ def build(pages: list[dict], age: int | None = None) -> dict:
     for i, med in enumerate(sorted(medicines.values(), key=lambda x: x["name"].lower()), 1):
         differs = len({tuple(e[f] for f in FIELDS[1:]) for e in med["entries"]}) > 1
         out.append({"id": f"M{i}", **med, "differs": differs})
-    empty = [p["name"] for p in pages if not p["lines"]]
-    return {"age": age, "care": group, "care_note": CARE[group], "pages": len(pages), "medicines": out, "open": still_open, "unread_pages": empty,
+    lab_results, lab_open = lab_facts(labs, age)
+    still_open += lab_open
+    empty = [p["name"] for p in [*pages, *labs] if not p["lines"]]
+    return {"age": age, "care": group, "care_note": CARE[group], "pages": len(pages) + len(labs), "medicines": out, "lab_results": lab_results, "lab_open": len(lab_open), "open": still_open, "unread_pages": empty,
             "complete": not still_open and not empty}
 
 
@@ -152,9 +174,9 @@ class Gemini:
             raise ValueError("Gemini returned no text")
 
 
-def summarise(pages: list[dict], gemini: Gemini | None = None, age: int | None = None) -> dict:
+def summarise(pages: list[dict], gemini: Gemini | None = None, age: int | None = None, labs: list[dict] = ()) -> dict:
     """The facts, plus Gemini's arrangement of them when it is on and its answer passes every check."""
-    res = build(pages, age)
+    res = build(pages, age, labs)
     ai = {"used": False, "model": gemini.model if gemini else None, "sentences": [], "why_not": None}
     if not gemini or not gemini.key:
         ai["why_not"] = "AI wording is off"

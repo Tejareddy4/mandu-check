@@ -4,7 +4,7 @@ import { ROLES, dose, explain } from './roles.js';
 import { mountViewer } from './viewer.js';
 
 /* ---------- Workspace: kept in this browser's IndexedDB, nowhere else ---------- */
-let db = null, docs = [], health = null, samples = [], rules = { medicines: {}, thresholds: {} }, results = null;
+let db = null, docs = [], health = null, samples = [], rules = { medicines: {}, thresholds: {} }, results = null, labSamples = [];
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('mandu') : null;
 const req = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const store = (mode) => db.transaction('docs', mode).objectStore('docs');
@@ -300,13 +300,15 @@ const VIEWS = {
   },
 
   summary() {
-    const list = docs.filter((d) => ui.forSummary.has(d.id)), fresh = ui.brief?.body === summaryBody();
-    return `<div><h1>Doctor summary</h1><p>Choose the earlier prescriptions of one patient. The doctor gets one clear list: what is proven, what differs, and what nobody could read for certain.</p></div>
-      ${list.length > 1 && list.some((d) => d.tags.length) ? `<div class="notice info">${icon('info')}<div>Sample pages belong to different made-up patients. They are put together here only to show how this works.</div></div>` : ''}
-      <div class="cols"><section class="panel c5"><header><h2>Earlier pages</h2><button class="btn primary" data-act="summarise" ${list.length ? '' : 'disabled'}>${list.length ? `Summarise ${plural(list.length, 'page')}` : 'Choose pages'}</button></header>
+    const cached = health?.backend === 'cached', list = docs.filter((d) => ui.forSummary.has(d.id)), n = list.length + ui.labs.size, fresh = ui.brief?.body === summaryBody();
+    return `<div><h1>Doctor summary</h1><p>Choose the earlier prescriptions and lab reports of one patient. The doctor gets one clear list: what is proven, what differs, and what nobody could read for certain.</p></div>
+      ${n > 1 && (list.some((d) => d.tags.length) || hasLabSample()) ? `<div class="notice info">${icon('info')}<div>Sample pages belong to different made-up patients. They are put together here only to show how this works.</div></div>` : ''}
+      <div class="cols"><section class="panel c5"><header><h2>Earlier pages</h2><button class="btn primary" data-act="summarise" ${n ? '' : 'disabled'}>${n ? `Summarise ${plural(n, 'page')}` : 'Choose pages'}</button></header>
         <label class="field" style="margin-bottom:.75rem"><span>Patient’s age in years</span><input type="number" id="age" min="0" max="120" step="1" value="${esc(ui.age)}"><span class="hint" style="font-weight:400">Under 18, no line is accepted without a person.</span></label>
         ${docs.length ? `<ul class="feed">${docs.map((d) => `<li><button class="row grow" style="flex-wrap:nowrap" data-act="sumpick" data-id="${d.id}" aria-pressed="${ui.forSummary.has(d.id)}">${icon(ui.forSummary.has(d.id) ? 'check' : 'plus')}<span class="grow">${esc(d.name)}<span class="muted small"> ${plural(d.result.lines.length, 'line')}</span></span>${tag(...DOC_TAG[docState(d)])}</button></li>`).join('')}</ul>`
-          : empty('No pages yet', 'Check the patient’s earlier prescriptions first.', '<a class="btn" href="#/new">Check pages</a>')}</section>
+          : empty('No pages yet', 'Check the patient’s earlier prescriptions first.', '<a class="btn" href="#/new">Check pages</a>')}
+        <h2 style="margin-top:1.25rem">Lab reports</h2><ul class="feed">${[...new Set([...labSamples.map((s) => s.id), ...ui.labs.keys()])].map((id) => `<li><button class="row grow" style="flex-wrap:nowrap" data-act="labpick" data-id="${esc(id)}" aria-pressed="${ui.labs.has(id)}">${icon(ui.labs.has(id) ? 'check' : 'plus')}<span class="grow">${esc(id)}<span class="muted small"> ${ui.labs.has(id) ? `${ui.labs.get(id).summary.accept} of ${plural(ui.labs.get(id).lines.length, 'row')} proven` : 'sample'}</span></span></button>${labSamples.some((s) => s.id === id) ? `<a class="small" href="/v1/samples/${esc(id)}/image" target="_blank" rel="noopener">See page</a>` : ''}</li>`).join('')}</ul>
+        ${cached ? '' : '<label class="field"><span>Add a lab report image</span><input type="file" id="labfile" accept="image/jpeg,image/png,image/webp"></label>'}</section>
       <div class="c7 stack">${fresh ? briefHtml(ui.brief.res) : '<section class="panel"><p class="muted">The summary appears here.</p></section>'}</div></div>${fresh ? briefSheet(ui.brief.res) : ''}`;
   },
 
@@ -391,28 +393,38 @@ const VIEWS = {
   },
 };
 
-const summaryBody = () => JSON.stringify({ age: ui.age === '' ? null : Number(ui.age), pages: summaryPages(docs.filter((d) => ui.forSummary.has(d.id))) });
+const summaryBody = () => JSON.stringify({ age: ui.age === '' ? null : Number(ui.age), labs: [...ui.labs].map(([name, r]) => ({ name, lines: r.lines })), pages: summaryPages(docs.filter((d) => ui.forSummary.has(d.id))) });
+const hasLabSample = () => labSamples.some((s) => ui.labs.has(s.id));
+const RANGE = { above: ['warn', 'up', 'Above printed range'], below: ['warn', 'down', 'Below printed range'], within: ['good', 'check', 'Within printed range'] };
+async function addLab(name, blob) {
+  try { ui.labs.set(name, await checkPage(blob, name, 'lab_report')); } catch (e) { toast(e.message); }
+  if (route().name === 'summary') render();
+}
+const labGap = (r) => `${plural(r.lab_open, 'other result')} could not be proven and may be high or low. See the last list.`;
 function briefHtml(r) {
   const n = r.open.length + r.unread_pages.length;
   return `<div class="row"><button class="btn primary" data-act="print">${icon('print')}Save as PDF or print</button></div><div class="notice ${n ? '' : 'info'}">${icon(n ? 'alert' : 'check')}<div>${n ? `Not complete: ${plural(n, 'item')} below could not be proven. Ask the patient or see the page.` : 'Every line on these pages was proven or confirmed.'}</div></div>
     ${r.care_note ? `<div class="notice ${r.care === 'child' ? 'bad' : ''}">${icon('info')}<div>${esc(r.care_note)}</div></div>` : ''}
     ${r.ai.used ? `<section class="panel"><header><h2>In short</h2><span class="muted small">Grouped by ${esc(r.ai.model)}. Doses filled in from checked lines.</span></header>${r.ai.sentences.map((s) => `<p>${esc(s)}</p>`).join('')}</section>` : ''}
+    ${r.lab_results.length ? `<section class="panel"><header><h2>${plural(r.lab_results.length, 'proven lab result')}</h2></header>${r.lab_open ? `<p>${labGap(r)}</p>` : ''}<ul class="feed">${r.lab_results.map((t) => `<li><div class="grow"><b>${esc(t.test)}</b> ${esc(t.result)} ${esc(t.unit)}<div class="muted small">Printed range ${esc(t.range)} (${esc(t.page)}, row ${t.line})</div></div>${tag(...RANGE[t.status])}</li>`).join('')}</ul></section>` : ''}
     <section class="panel"><header><h2>${plural(r.medicines.length, 'proven medicine')}</h2></header>${r.medicines.length ? `<div class="lines">${r.medicines.map((m) => `<div><div class="row"><b>${esc(m.name)}</b>${m.differs ? tag('warn', 'alert', 'Differs between pages') : m.entries.length > 1 ? tag('info', 'docs', `Same on ${plural(m.entries.length, 'line')}`) : ''}</div>
       ${m.entries.map((e) => `<div class="small">${esc(e.text)} <span class="muted">(${esc(e.page)}, line ${e.line}, ${e.by === 'checks' ? 'passed every check' : 'confirmed by a person'})</span></div>`).join('')}</div>`).join('')}</div>` : '<p class="muted">Nothing on these pages is proven yet.</p>'}</section>
-    ${n ? `<section class="panel"><header><h2>Ask or check</h2></header><ul class="feed">${r.open.map((o) => `<li>${icon('eye')}<div>${esc(o.page)}, line ${o.line}: ${o.looks_like ? `looks like ${esc(o.looks_like)}, not confirmed` : 'medicine not read'}<div class="muted small">${esc(o.reasons.join('; ') || 'Not complete')}</div></div></li>`).join('')}${r.unread_pages.map((p) => `<li>${icon('alert')}<div>${esc(p)}: nothing could be read</div></li>`).join('')}</ul></section>` : ''}
+    ${n ? `<section class="panel"><header><h2>Ask or check</h2></header><ul class="feed">${r.open.map((o) => `<li>${icon('eye')}<div>${esc(o.page)}, line ${o.line}: ${o.looks_like ? `looks like ${esc(o.looks_like)}, not confirmed` : 'not read'}<div class="muted small">${esc(o.reasons.join('; ') || 'Not complete')}</div></div></li>`).join('')}${r.unread_pages.map((p) => `<li>${icon('alert')}<div>${esc(p)}: nothing could be read</div></li>`).join('')}</ul></section>` : ''}
     <p class="muted small">${r.ai.used ? '' : `No AI wording: ${esc(r.ai.why_not)}. The facts above do not need it. `}${esc(r.disclaimer)}</p>`;
 }
 
 /** The same summary as one plain sheet: the browser's print dialog saves it as a PDF, in any script. */
 function briefSheet(r) {
-  const n = r.open.length + r.unread_pages.length, sample = docs.some((d) => ui.forSummary.has(d.id) && d.tags.length);
+  let part = 0;
+  const n = r.open.length + r.unread_pages.length, labs = r.lab_results, sample = hasLabSample() || docs.some((d) => ui.forSummary.has(d.id) && d.tags.length);
   const row = (m, e) => `<tr><td><b>${esc(m.name)}</b>${m.differs ? '<br>Pages differ: check' : ''}</td><td>${esc(e.strength)} ${esc(e.unit)}</td><td>${esc(dose(e.frequency)?.text || e.frequency)}</td><td>${esc(plural(e.duration_days, 'day'))}</td><td>${esc(FOOD[e.food_timing])}</td><td>${esc(e.page)}, line ${e.line}</td></tr>`;
-  return `<section class="print"><h1>Earlier medicines, for the doctor</h1>
+  return `<section class="print"><h1>Earlier medicines${ui.labs.size ? ' and lab results' : ''}, for the doctor</h1>
     <p>Age: <b>${r.age === null ? 'not given' : r.age}</b>. Pages read: <b>${r.pages}</b>. Prepared ${when(Date.now())}. ${n ? `<b>NOT COMPLETE: ${plural(n, 'item')} still to check.</b>` : 'Every line was proven or confirmed.'}</p>
     ${r.care_note ? `<p><b>${esc(r.care_note)}</b></p>` : ''}${r.ai.sentences.map((s) => `<p>${esc(s)}</p>`).join('')}
-    <h2>1. Read with certainty</h2>${r.medicines.length ? `<table><thead><tr><th>Medicine</th><th>Strength</th><th>When</th><th>How long</th><th>Food</th><th>From</th></tr></thead><tbody>${r.medicines.flatMap((m) => m.entries.map((e) => row(m, e))).join('')}</tbody></table>` : '<p>Nothing yet.</p>'}
-    ${n ? `<h2>2. Ask the patient or see the page</h2><table><thead><tr><th>Page</th><th>Looks like (not confirmed)</th><th>Why</th></tr></thead><tbody>${r.open.map((o) => `<tr><td>${esc(o.page)}, line ${o.line}</td><td>${esc(o.looks_like || 'Not read')}</td><td>${esc(o.reasons.join('; ') || 'Not complete')}</td></tr>`).join('')}${r.unread_pages.map((p) => `<tr><td>${esc(p)}</td><td>Not read</td><td>Nothing could be read</td></tr>`).join('')}</tbody></table>` : ''}
-    <p>${esc(r.disclaimer)} These are earlier prescriptions, not proof of what the patient takes today. Not a medical device. ${sample ? 'SYNTHETIC SAMPLE.' : ''}</p></section>`;
+    <h2>${++part}. Medicines read with certainty</h2>${r.medicines.length ? `<table><thead><tr><th>Medicine</th><th>Strength</th><th>When</th><th>How long</th><th>Food</th><th>From</th></tr></thead><tbody>${r.medicines.flatMap((m) => m.entries.map((e) => row(m, e))).join('')}</tbody></table>` : '<p>None.</p>'}
+    ${labs.length ? `<h2>${++part}. Lab results read with certainty</h2>${r.lab_open ? `<p><b>${labGap(r)}</b></p>` : ''}<table><thead><tr><th>Test</th><th>Result</th><th>Printed range</th><th>Against that range</th><th>From</th></tr></thead><tbody>${labs.map((t) => `<tr><td><b>${esc(t.test)}</b></td><td>${esc(t.result)} ${esc(t.unit)}</td><td>${esc(t.range)}</td><td>${t.status === 'within' ? 'Within' : `<b>${t.status === 'above' ? 'ABOVE' : 'BELOW'}</b>`}</td><td>${esc(t.page)}, row ${t.line}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${n ? `<h2>${++part}. Ask the patient or see the page</h2><table><thead><tr><th>Page</th><th>Looks like (not confirmed)</th><th>Why</th></tr></thead><tbody>${r.open.map((o) => `<tr><td>${esc(o.page)}, line ${o.line}</td><td>${esc(o.looks_like || 'Not read')}</td><td>${esc(o.reasons.join('; ') || 'Not complete')}</td></tr>`).join('')}${r.unread_pages.map((p) => `<tr><td>${esc(p)}</td><td>Not read</td><td>Nothing could be read</td></tr>`).join('')}</tbody></table>` : ''}
+    <p>${esc(r.disclaimer)} These are earlier records, not proof of what the patient takes today.${labs.length ? ' Above or below is worked out only from the range printed on the report.' : ''} Not a medical device. ${sample ? 'SYNTHETIC SAMPLE.' : ''}</p></section>`;
 }
 
 /** The page explained for one kind of reader (roles.js decides what each may see). */
@@ -449,7 +461,7 @@ function documentView(id, n) {
 }
 
 /* ---------- Shell and routing ---------- */
-const ui = { q: '', mq: '', status: 'all', tag: '', picked: new Set(), forSummary: new Set(), brief: null, age: '', all: false, tab: 'lines', lang: 'curl', text: '' };
+const ui = { q: '', mq: '', status: 'all', tag: '', picked: new Set(), forSummary: new Set(), labs: new Map(), brief: null, age: '', all: false, tab: 'lines', lang: 'curl', text: '' };
 const NAV = [['overview', 'home', 'Overview'], ['queue', 'queue', 'Review queue'], ['documents', 'docs', 'Pages'], ['summary', 'text', 'Doctor summary'], ['new', 'plus', 'Check pages'], ['read', 'camera', 'Read a document'], ['medicines', 'pill', 'Medicines and checks'], ['results', 'chart', 'Results'], ['api', 'code', 'API'], ['settings', 'gear', 'Settings']];
 const route = () => { const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/'); return { name: VIEWS[name] ? name : 'overview', args }; };
 function shell() {
@@ -529,6 +541,12 @@ const copy = (text) => navigator.clipboard.writeText(text).then(() => toast('Cop
 const lineOf = (el) => { const c = el.closest('[data-line]'), d = docs.find((x) => x.id === c.dataset.doc); return [d, d.result.lines.find((l) => l.line === Number(c.dataset.line))]; };
 const ACT = {
   sumpick: (b) => { ui.forSummary.has(b.dataset.id) ? ui.forSummary.delete(b.dataset.id) : ui.forSummary.add(b.dataset.id); render(); },
+  labpick: async (b) => {
+    const id = b.dataset.id;
+    if (ui.labs.delete(id)) return render();
+    b.disabled = true;
+    try { await addLab(id, await sampleBlob(id)); } catch (e) { toast(e.message); render(); }
+  },
   summarise: async (b) => {
     if (!$('#age').reportValidity()) return;
     const body = summaryBody();
@@ -596,6 +614,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'labfile' && e.target.files[0]) addLab(e.target.files[0].name, e.target.files[0]);
   if (e.target.id === 'files' || e.target.id === 'photo') { addFiles(e.target.files); e.target.value = ''; }
   if (e.target.dataset.set) { setting(e.target.dataset.set, e.target.value.trim()); toast('Saved'); }
 });
@@ -619,8 +638,8 @@ $('.search').innerHTML = `${icon('search')}Search<kbd>Ctrl K</kbd>`;
 $('#newbtn').innerHTML = `${icon('plus')}<span>Check pages</span>`;
 $('#newbtn').setAttribute('aria-label', 'Check pages');
 await openDb().then(loadDocs).catch(() => { db = null; });
-const got = await Promise.allSettled([api('/v1/health'), api('/v1/samples?limit=150'), api('/v1/rules'), api('/v1/results')]);
-[health, samples, rules, results] = got.map((r, i) => (r.status === 'fulfilled' ? r.value : [null, [], rules, null][i]));
-samples = samples.samples || [];
+const got = await Promise.allSettled([api('/v1/health'), api('/v1/samples?limit=150'), api('/v1/rules'), api('/v1/results'), api('/v1/samples?profile=lab_report&limit=6')]);
+[health, samples, rules, results, labSamples] = got.map((r, i) => (r.status === 'fulfilled' ? r.value : [null, [], rules, null, []][i]));
+samples = samples.samples || []; labSamples = labSamples.samples || [];
 shell(); render();
 lastView = route().name;

@@ -35,9 +35,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import eval as scoring  # noqa: E402  (the repo's eval.py)
+from mandu_check import lab  # noqa: E402
 from mandu_check.backends import make_backend  # noqa: E402
 from mandu_check.checker import MEDS, Thresholds  # noqa: E402
-from mandu_check.pipeline import PROFILES, check_prescription, read_document  # noqa: E402
+from mandu_check.pipeline import PROFILES, check_lab, check_prescription, read_document  # noqa: E402
 from mandu_check.summary import Gemini, summarise  # noqa: E402
 
 VERSION = "0.1.0"
@@ -151,6 +152,8 @@ async def check(file: UploadFile = File(..., description="Document image (JPEG, 
     img, data = await load_image(file)
     try:
         from starlette.concurrency import run_in_threadpool
+        if profile == "lab_report":
+            return await run_in_threadpool(check_lab, backend(), img, data)
         return add_truth(await run_in_threadpool(check_prescription, backend(), img, data, thresholds()))
     except LookupError as e:
         raise HTTPException(422, str(e))
@@ -196,8 +199,30 @@ class SummaryPage(BaseModel):
     lines: list[SummaryLine] = Field(max_length=40)
 
 
+class LabAsRead(BaseModel):
+    test: str | None = Field(None, max_length=100)
+    result: str | None = Field(None, max_length=100)
+    unit: str | None = Field(None, max_length=100)
+    range: str | None = Field(None, max_length=100)
+
+
+class LabLine(BaseModel):
+    line: int
+    decision: Literal["accept", "review"]
+    status: Literal["above", "below", "within"] | None = None
+    test: str | None = Field(None, max_length=120)
+    as_read: LabAsRead
+    reasons: list[str] = Field(default_factory=list, max_length=20)
+
+
+class LabPage(BaseModel):
+    name: str = Field(max_length=200)
+    lines: list[LabLine] = Field(max_length=60)
+
+
 class SummaryRequest(BaseModel):
-    pages: list[SummaryPage] = Field(min_length=1, max_length=20)
+    pages: list[SummaryPage] = Field(default_factory=list, max_length=20)
+    labs: list[LabPage] = Field(default_factory=list, max_length=20, description="/v1/check?profile=lab_report results")
     age: int | None = Field(None, ge=0, le=120, description="Patient's age in years. Under 18, no line is accepted without a person.")
 
 
@@ -210,13 +235,20 @@ def summary(body: SummaryRequest, _key=Depends(require_key)):
 
     Send each /v1/check result with a `name`. Set `decision` to `confirmed` (with the corrected medicine)
     or `left_out` for lines a person has decided. Unproven lines come back under `open`, never as medicines.
+    Lab reports go in `labs`; their proven rows come back in `lab_results`.
     """
-    return summarise([p.model_dump() for p in body.pages], gemini, body.age)
+    if not body.pages and not body.labs:
+        raise HTTPException(422, "Send at least one page or lab report.")
+    return summarise([p.model_dump() for p in body.pages], gemini, body.age, [p.model_dump() for p in body.labs])
 
 
 @app.get("/v1/samples", tags=["demo"])
-def samples(limit: int = Query(24, le=150)):
+def samples(limit: int = Query(24, le=150), profile: str = Query("prescription")):
     """Synthetic sample pages bundled with the repo, for trying the API."""
+    if profile == "lab_report":
+        pages = lab.sample_pages()[:limit]
+        return {"samples": [{"id": c["id"], "tags": c["tags"], "image": f"/v1/samples/{c['id']}/image",
+                             "lines": len(c["rows"])} for c in pages]}
     rows = list(ground_truth().values())
     order = list(DEMO_PAGES)
     rows.sort(key=lambda r: (order.index(r["id"]) if r["id"] in DEMO_PAGES else len(order), r["split"] != "test"))
@@ -238,7 +270,7 @@ def results():
 def sample_image(sample_id: str):
     if not sample_id.replace("_", "").isalnum():
         raise HTTPException(404, "No such sample.")
-    p = ROOT / "data" / "synth" / "images" / f"{sample_id}.jpg"
+    p = ROOT / "data" / ("lab" if sample_id.startswith("lab_") else "synth") / "images" / f"{sample_id}.jpg"
     if not p.exists():
         raise HTTPException(404, "No such sample.")
     return FileResponse(p, media_type="image/jpeg")

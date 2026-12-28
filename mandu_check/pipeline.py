@@ -24,6 +24,11 @@ PROFILES = {
         "description": "Reads each medicine line and auto-accepts it only when two readings agree and the "
                        "name, strength, dose pattern, duration and food note all check out.",
     },
+    "lab_report": {
+        "title": "Lab report",
+        "description": "Reads each test row and auto-accepts it only when the test is known, the number, unit and "
+                       "printed range can be read, the printed H or L mark agrees, and two readings match.",
+    },
 }
 
 READ_DEFAULT_PROMPT = ("Read this document and return its content as Markdown. Copy text exactly as written. "
@@ -89,6 +94,28 @@ def check_prescription(backend: Backend, image, image_bytes: bytes, thr: Thresho
         "seconds": round(time.time() - t0, 2),
         "disclaimer": "Decision support only. A pharmacist checks every line that is not auto-accepted.",
     }
+
+
+def check_lab(backend: Backend, image, image_bytes: bytes) -> dict:
+    """Each test row of a lab report. High or low comes only from the range printed on the page."""
+    from mandu_check import lab
+    t0, sha = time.time(), hashlib.sha256(image_bytes).hexdigest()
+    rec = lab.cached_page(sha) if backend.name == "cached" else lab.read_page(backend, image)
+    if rec is None:
+        raise LookupError("The cached backend only knows the bundled sample lab reports. "
+                          "Set MANDU_BACKEND=patram or openai to read new documents.")
+    limit = lab.frozen_limit() if backend.confidence_available else 0.0
+    rows = lab.parse(rec["read"]["text"])
+    results = [{"line": k + 1, "decision": d["decision"], "reasons": d["reasons"], "status": d["status"],
+                "test": d["values"]["test"], "as_read": {f: None if row[f] is None else str(row[f])[:100] for f in ("test", "result", "unit", "range", "flag")}}
+               for k, (d, row) in enumerate(zip(lab.check_page(rec, "full", limit), rows))]
+    accepted = sum(r["decision"] == "accept" for r in results)
+    return {"profile": "lab_report", "document_sha256": sha, "page_id": rec.get("id"),
+            "summary": {"accept": accepted, "review": len(results) - accepted, "lines": len(results),
+                        "status": "no_lines_read" if not results else "all_accepted" if accepted == len(results) else "needs_review"},
+            "lines": results, "confidence_checks": backend.confidence_available, "backend": backend.describe(),
+            "seconds": round(time.time() - t0, 2),
+            "disclaimer": "Decision support only. High or low is worked out from the printed range, not a medical opinion."}
 
 
 def read_document(backend: Backend, image, image_bytes: bytes, prompt: str | None) -> dict:

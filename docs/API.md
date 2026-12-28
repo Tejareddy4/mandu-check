@@ -72,7 +72,8 @@ Set `MANDU_API_KEYS` before you put the service on the internet.
 |---|---|
 | `POST /v1/check?profile=prescription` | Read and check a page. Form field `file` (JPEG, PNG or WebP). |
 | `POST /v1/read` | Read any document as Markdown, or extract what the optional form field `prompt` asks for. No checks. |
-| `POST /v1/summary` | One doctor's summary from several `/v1/check` results of the same patient. Unproven lines are listed as open, never as medicines. |
+| `POST /v1/check?profile=lab_report` | Read and check a lab report. Each row comes back with `as_read`, `decision`, `reasons` and `status` (above, below or within the range printed on the page). |
+| `POST /v1/summary` | One doctor's summary from several `/v1/check` results of the same patient. Lab reports go in `labs`, their proven rows come back in `lab_results`. Unproven lines are listed as open, never as medicines. |
 | `GET /v1/profiles` | Document types that have checks. |
 | `GET /v1/rules` | The known medicines and the thresholds a line is checked against. |
 | `GET /v1/health` | Status, backend, model and whether a key is needed. |
@@ -114,7 +115,7 @@ A standard-library Python client is in `clients/python_client.py`.
 
 ## Adding a document type
 
-A profile is a set of prompts plus a checker. `prescription` is the first. To add one (for example
+A profile is a set of prompts plus a checker. `prescription` is the first, `lab_report` the second. To add one (for example
 a pharmacy bill or a lab report), add its prompts and checks beside `mandu_check/checker.py`,
 register it in `PROFILES` in `mandu_check/pipeline.py`, and route it in `api/app.py`. The API shape
 stays the same.

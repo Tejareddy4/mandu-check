@@ -61,6 +61,8 @@ Three levels are scored on the same cached outputs:
 | `mandu_check/parse.py` | parses Patram's answers |
 | `mandu_check/normalize.py` | dose, duration, strength, food notes (English, Hindi, Telugu) |
 | `mandu_check/checker.py` | accept / review / drop decision and thresholds |
+| `mandu_check/lab.py` | lab reports: pages, prompts, checks, run and score (`python -m mandu_check.lab score`). Test pages are scored: tune nothing on them |
+| `mandu_check/summary.py` | doctor's summary, age care, optional Gemini wording that cannot write a dose |
 | `mandu_check/run_one.py` | check any new page end to end (GPU) |
 | `mandu_check/mock.py` | simulated Patram outputs, made-up error rates |
 | `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
@@ -102,6 +104,7 @@ Laptop needs only `requirements.txt` (Pillow, NumPy). Never commit `HF_TOKEN` or
   `config/thresholds.json`. The test split has been scored: do not tune anything on it.
 - Test result: raw 39 silent errors in 245 accepted lines, full 0 in 193 at 82.8% coverage. Details
   and failures are in the README "Results" section.
+- Lab reports (40 synthetic pages, scored once): full 0 silent errors in 212 rows, raw Patram 1 in 263.
 - Handwriting kit photos (`data/handwriting_kit/images/`) not collected yet.
 
 ## Watch out

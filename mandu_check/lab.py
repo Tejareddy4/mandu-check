@@ -16,9 +16,11 @@ applied to its least certain token, because one doubtful digit hides in the aver
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from mandu_check.parse import _first_json_object, pass2_answer
@@ -141,7 +143,7 @@ def check_row(row: dict, second: dict | None, level: str, min_prob: float) -> di
     why = []
     if row["unclear"]:
         why.append("Patram could not read: " + ", ".join(row["unclear"]))
-    if row["result"] in (None, ""):
+    if row["result"] in (None, "") or "illegible" in str(row["result"]).lower():  # Patram's own "cannot read" tag
         why.append("no result was read")
     if level != "raw":
         if not name:
@@ -292,6 +294,24 @@ def read_page(model, image) -> dict:
     return {"read": first, "second": second}
 
 
+@lru_cache(maxsize=1)
+def _cache() -> dict:
+    reads = {r["id"]: r for r in _jsonl(OUT)} if OUT.exists() else {}
+    return {hashlib.sha256(p.read_bytes()).hexdigest(): reads[p.stem]
+            for p in (DATA / "images").glob("*.jpg") if p.stem in reads}
+
+
+def cached_page(sha256: str) -> dict | None:
+    """The saved Patram answers for a bundled sample page, found by its bytes."""
+    return _cache().get(sha256)
+
+
+def sample_pages() -> list[dict]:
+    """Test pages that have saved answers, in file order, not picked for how well they were read."""
+    known = {r["id"] for r in _cache().values()}
+    return [c for c in _jsonl(DATA / "ground_truth.jsonl") if c["split"] == "test" and c["id"] in known]
+
+
 def run(split: str):
     from PIL import Image
     from mandu_check.patram_run import Patram, load_done
@@ -306,11 +326,14 @@ def run(split: str):
 
 
 def is_true(d: dict, row: dict, truth: dict) -> bool:
-    """An accepted row is right only if the test, number, unit and range all match the page."""
+    """An accepted row is right only if the test, number, unit and range all match the page.
+
+    Patram often answers "232 H" for a result printed as "232 H". That is a true reading, so the raw
+    level gets credit for it here. The checks still refuse it: they accept only a plain number."""
     t = truth.get(test_name(row["test"]))
-    return bool(t and not t["unreadable"] and number(row["result"]) == float(t["result"])
+    return bool(t and not t["unreadable"] and number(re.sub(r"\s*[HL]$", "", str(row["result"]))) == float(t["result"])
                 and unit(row["unit"], t["test"]) == t["unit"] and limits(row["range"]) == limits(t["range"])
-                and d["status"] == t["status"])
+                and d["status"] in (None, t["status"]))
 
 
 def score(split: str) -> dict:

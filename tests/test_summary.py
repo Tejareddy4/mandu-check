@@ -55,6 +55,46 @@ def test_age_only_adds_care():
     assert build(ok, 4)["complete"]
 
 
+def test_only_proven_lab_rows_become_results():
+    def row(n, decision="accept", status="above", **o):
+        return {"line": n, "decision": decision, "status": status, "test": "TSH", "reasons": [],
+                "as_read": {"test": "TSH", "result": "9.10", "unit": "uIU/mL", "range": "0.40 - 4.00", **o}}
+    labs = [{"name": "lab", "lines": [row(1), row(2, "review"), row(3, result=None), row(4, status=None)]}]
+    r = build([], 40, labs)
+    assert [(x["line"], x["result"], x["status"]) for x in r["lab_results"]] == [(1, "9.10", "above")]
+    assert [o["line"] for o in r["open"]] == [2, 3, 4] and not r["complete"]
+    high = build([], 40, [{"name": "lab", "lines": [row(1, "review", None, result="9.10 H"), row(2, status="within"), row(3)]}])
+    assert high["open"][0]["looks_like"] == "TSH, read as 9.10 H uIU/mL" and high["lab_open"] == 1
+    assert [x["status"] for x in high["lab_results"]] == ["above", "within"]  # abnormal first
+    assert not build([], 9, labs)["lab_results"]  # under 18 a person checks that the range fits the age
+    assert build([], 40, [{"name": "blurred", "lines": []}])["unread_pages"] == ["blurred"]
+
+
+def test_every_lab_fact_through_the_api_is_true():
+    """All 40 saved lab test pages: checked and summarised by the API, compared with what is printed."""
+    import os
+    os.environ["MANDU_BACKEND"] = "cached"
+    os.environ.pop("GEMINI_API_KEY", None)
+    from fastapi.testclient import TestClient
+    from api import app as api
+    from mandu_check import lab
+    client, pages, truth = TestClient(api.app), [], {}
+    for c in lab.sample_pages():
+        res = client.post("/v1/check?profile=lab_report", files={"file": ("p.jpg", (lab.DATA / c["image"]).read_bytes(), "image/jpeg")})
+        assert res.status_code == 200, res.text
+        pages.append({"name": c["id"], "lines": res.json()["lines"]})
+        truth.update({(c["id"], t["test"]): t for t in c["rows"]})
+    facts = 0
+    for i in range(0, 40, 20):
+        res = client.post("/v1/summary", json={"labs": pages[i:i + 20]})
+        assert res.status_code == 200, res.text
+        for r in res.json()["lab_results"]:
+            t = truth[(r["page"], r["test"])]
+            assert not t["unreadable"] and all(r[f] == t[f] for f in ("result", "unit", "range", "status")), (r, t)
+            facts += 1
+    assert (len(pages), facts) == (40, 212), (len(pages), facts)
+
+
 def test_good_answer_is_filled_from_checked_text():
     g = Fake("Commonly used for diabetes: {M1}.", "Commonly used for fever: {M2}.")
     r = summarise(PAGES, g)
