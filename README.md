@@ -108,6 +108,20 @@ python -m mandu_check.mock
 python eval.py --mock --calibrate
 ```
 
+## API service and demo website
+
+Mandu Check also runs as a document-checking service that any app can call. Upload an image to
+`POST /v1/check` and get every line back as accept, review or drop, with reasons. A demo website at
+`/` uses the same endpoints. The model is a setting: Patram 1.5 locally, any OpenAI-compatible
+vision endpoint, or cached outputs for a no-GPU laptop demo.
+
+```bash
+pip install -r requirements-api.txt
+MANDU_BACKEND=cached uvicorn api.app:app --reload     # then open http://localhost:8000
+```
+
+Setup, endpoints, API keys and Docker: [docs/API.md](docs/API.md).
+
 ## Results
 
 _Filled in after the Kaggle run._
@@ -123,6 +137,8 @@ _Filled in after the Kaggle run._
 | `mandu_check/run_one.py` | check any new page end to end |
 | `eval.py` | one script that scores everything, with bootstrap intervals |
 | `data/handwriting_kit/` | sheet to copy by hand, plus its ground truth |
+| `api/app.py`, `api/static/index.html` | API service and demo website |
+| `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
 | `config/medicines.json` | medicine names and usual strengths used by the generator and checker |
 
 ## Limits

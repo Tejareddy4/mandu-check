@@ -1,0 +1,168 @@
+"""Mandu Check API: document checking as a service, plus the demo website.
+
+    pip install -r requirements-api.txt
+    MANDU_BACKEND=cached uvicorn api.app:app --reload        # laptop demo, no GPU
+    open http://localhost:8000          (demo site)   http://localhost:8000/docs   (API docs)
+
+Settings (environment variables):
+    MANDU_BACKEND         cached | patram | openai                     (default cached)
+    MANDU_API_KEYS        comma-separated keys clients send as X-API-Key; empty = no auth (local only)
+    MANDU_MAX_MB          largest upload in MB                          (default 10)
+    MANDU_CORS_ORIGINS    comma-separated origins allowed to call from a browser (default none)
+    plus the backend settings in mandu_check/backends.py
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import secrets
+import sys
+import threading
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from mandu_check.backends import make_backend  # noqa: E402
+from mandu_check.checker import Thresholds  # noqa: E402
+from mandu_check.pipeline import PROFILES, check_prescription, read_document  # noqa: E402
+
+VERSION = "0.1.0"
+MAX_BYTES = int(float(os.getenv("MANDU_MAX_MB", "10")) * 1024 * 1024)
+API_KEYS = {k.strip() for k in os.getenv("MANDU_API_KEYS", "").split(",") if k.strip()}
+ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+app = FastAPI(
+    title="Mandu Check API",
+    version=VERSION,
+    description="Upload a document image and get back what was read, with every line marked accept, "
+                "review or drop and the reasons. Built on BharatGen's Patram 1.5 by default; the model is a "
+                "setting. Use only synthetic or permitted documents.",
+)
+origins = [o.strip() for o in os.getenv("MANDU_CORS_ORIGINS", "").split(",") if o.strip()]
+if origins:
+    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
+                       allow_headers=["X-API-Key", "Content-Type"])
+
+_backend = None
+_lock = threading.Lock()
+
+
+def backend():
+    global _backend
+    with _lock:
+        if _backend is None:
+            _backend = make_backend()
+        return _backend
+
+
+def require_key(x_api_key: str | None = Header(default=None)):
+    if not API_KEYS:
+        return None
+    if not x_api_key or not any(secrets.compare_digest(x_api_key, k) for k in API_KEYS):
+        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Key header.")
+    return x_api_key
+
+
+async def load_image(file: UploadFile):
+    from PIL import Image, UnidentifiedImageError
+
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(415, f"Send a JPEG, PNG or WebP image, not {file.content_type}.")
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"Image is larger than {MAX_BYTES // (1024 * 1024)} MB.")
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(400, "The file could not be opened as an image.")
+    if img.width * img.height > 40_000_000:
+        raise HTTPException(413, "Image has too many pixels.")
+    return img.convert("RGB"), data
+
+
+def thresholds():
+    b = backend()
+    if b.name == "cached" and getattr(b, "source", "") == "mock":
+        return Thresholds.load(ROOT / "config" / "thresholds_mock.json")
+    return Thresholds.load(ROOT / "config" / "thresholds.json")
+
+
+@app.get("/v1/health", tags=["service"])
+def health():
+    b = backend()
+    return {"status": "ok", "version": VERSION, "auth": "api_key" if API_KEYS else "off", **b.describe()}
+
+
+@app.get("/v1/profiles", tags=["service"])
+def profiles():
+    return {"profiles": PROFILES, "read": "POST /v1/read reads any document as Markdown, with no checks."}
+
+
+@app.post("/v1/check", tags=["documents"])
+async def check(file: UploadFile = File(..., description="Document image (JPEG, PNG or WebP)"),
+                profile: str = Query("prescription", description="Document profile"),
+                _key=Depends(require_key)):
+    """Read a document and check every line. Lines come back as accept, review (with reasons) or drop."""
+    if profile not in PROFILES:
+        raise HTTPException(404, f"Unknown profile '{profile}'. See GET /v1/profiles.")
+    img, data = await load_image(file)
+    try:
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(check_prescription, backend(), img, data, thresholds())
+    except LookupError as e:
+        raise HTTPException(422, str(e))
+    except OSError as e:
+        raise HTTPException(502, f"The model backend did not answer: {e}")
+
+
+@app.post("/v1/read", tags=["documents"])
+async def read(file: UploadFile = File(...),
+               prompt: str | None = Form(None, description="What to extract. Empty = whole page as Markdown."),
+               _key=Depends(require_key)):
+    """Promptable OCR for any document: handwritten notes, forms, bills. No checks are applied."""
+    img, data = await load_image(file)
+    if prompt and len(prompt) > 2000:
+        raise HTTPException(400, "Prompt is longer than 2,000 characters.")
+    try:
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(read_document, backend(), img, data, prompt)
+    except LookupError as e:
+        raise HTTPException(422, str(e))
+    except OSError as e:
+        raise HTTPException(502, f"The model backend did not answer: {e}")
+
+
+@app.get("/v1/samples", tags=["demo"])
+def samples(limit: int = Query(24, le=150)):
+    """Synthetic sample pages bundled with the repo, for trying the API."""
+    gt = ROOT / "data" / "synth" / "ground_truth.jsonl"
+    rows = [json.loads(l) for l in gt.read_text(encoding="utf-8").splitlines() if l.strip()] if gt.exists() else []
+    rows = [r for r in rows if r["split"] == "test"] + [r for r in rows if r["split"] != "test"]
+    return {"samples": [{"id": r["id"], "tags": r["tags"], "image": f"/v1/samples/{r['id']}/image",
+                         "lines": len(r["medicines"])} for r in rows[:limit]]}
+
+
+@app.get("/v1/samples/{sample_id}/image", tags=["demo"])
+def sample_image(sample_id: str):
+    if not sample_id.replace("_", "").isalnum():
+        raise HTTPException(404, "No such sample.")
+    p = ROOT / "data" / "synth" / "images" / f"{sample_id}.jpg"
+    if not p.exists():
+        raise HTTPException(404, "No such sample.")
+    return FileResponse(p, media_type="image/jpeg")
+
+
+@app.exception_handler(Exception)
+async def unhandled(_request, exc):
+    return JSONResponse(status_code=500, content={"detail": "Internal error. See the server log."})
+
+
+app.mount("/", StaticFiles(directory=str(ROOT / "api" / "static"), html=True), name="site")

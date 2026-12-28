@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandu Check: document checking API</title>
+<meta name="description" content="Upload a prescription or any document image. Mandu Check reads it and marks every line accept, review or drop, with reasons.">
+<style>
+  :root {
+    --ink: #13212b; --muted: #5b6b77; --line: #dfe5ea; --bg: #f6f8f9; --card: #ffffff;
+    --brand: #0f6e6a; --brand-2: #0b524f; --ok: #157347; --ok-bg: #e3f4ea; --warn: #9a5b00; --warn-bg: #fff2d9;
+    --drop: #5b6b77; --drop-bg: #eceff2; --err: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--brand); color: #fff; padding: 28px 24px 22px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .2px; }
+  header p { margin: 0; opacity: .9; max-width: 760px; }
+  nav { display: flex; gap: 6px; margin-top: 18px; flex-wrap: wrap; }
+  nav button { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; }
+  nav button.on { background: #fff; color: var(--brand-2); border-color: #fff; }
+  main { padding: 22px 24px 60px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.hover { border-color: var(--brand); background: #eef7f6; }
+  .drop input { display: none; }
+  .samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; max-height: 330px; overflow: auto; }
+  .samples img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .samples img:hover, .samples img.on { outline: 3px solid var(--brand); }
+  label.small { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
+  input[type=text], input[type=password], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .btn { margin-top: 12px; width: 100%; background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .preview { display: grid; grid-template-columns: 240px 1fr; gap: 16px; }
+  @media (max-width: 700px) { .preview { grid-template-columns: 1fr; } }
+  .preview img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .accept { background: var(--ok-bg); color: var(--ok); }
+  .review { background: var(--warn-bg); color: var(--warn); }
+  .drop-d { background: var(--drop-bg); color: var(--drop); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  td ul { margin: 0; padding-left: 16px; color: var(--warn); }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .error { color: var(--err); }
+  pre { background: #0f1b22; color: #d7e3ea; padding: 14px; border-radius: 8px; overflow: auto; font-size: 12.5px; max-height: 420px; }
+  .tabs { display: flex; gap: 14px; border-bottom: 1px solid var(--line); margin: 14px 0 10px; }
+  .tabs button { background: none; border: 0; padding: 6px 0; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--ink); border-color: var(--brand); }
+  .hidden { display: none !important; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 800px) { .steps { grid-template-columns: 1fr 1fr; } }
+  .steps div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; }
+  .steps b { display: block; color: var(--brand-2); margin-bottom: 2px; }
+  code { background: #eef2f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; padding: 10px 24px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Mandu Check</h1>
+    <p>Upload a prescription or any document image. Mandu Check reads it and accepts a line only when it can show the reading is right. Everything else goes to a person, with the reason.</p>
+    <nav>
+      <button class="on" data-view="demo">Check a prescription</button>
+      <button data-view="read">Read any document</button>
+      <button data-view="api">API</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="steps" id="steps">
+    <div><b>1. Read</b>The model reads the whole page into JSON, copying values as written and flagging what it can't read.</div>
+    <div><b>2. Rules</b>Known medicine, usual strength, dose pattern, duration and food note, in English, Hindi or Telugu.</div>
+    <div><b>3. Read again</b>Each field is asked again on its own. Both readings must agree, with enough confidence.</div>
+    <div><b>4. Decide</b>Accept, review with reasons, or drop a crossed-out line. Nothing is guessed.</div>
+  </section>
+
+  <!-- Prescription check -->
+  <section id="view-demo" class="grid">
+    <div class="card">
+      <h2>Choose a page</h2>
+      <div class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png,image/webp">Drop an image here or click to upload</div>
+      <label class="small">Or pick a synthetic sample</label>
+      <div class="samples" id="samples"></div>
+      <label class="small">API key (only if the server asks for one)</label>
+      <input type="password" id="key" placeholder="X-API-Key" autocomplete="off">
+      <button class="btn" id="run" disabled>Check this page</button>
+      <p class="meta" id="backend"></p>
+    </div>
+    <div class="card" id="result">
+      <div class="empty" id="empty">Pick a sample or upload a page to see each medicine line checked.</div>
+      <div id="out" class="hidden">
+        <div class="preview">
+          <img id="previewImg" alt="Selected page">
+          <div>
+            <div class="chips" id="chips"></div>
+            <p class="meta" id="status"></p>
+            <div class="tabs"><button class="on" data-tab="lines">Lines</button><button data-tab="json">JSON</button></div>
+            <div id="tab-lines"><table><thead><tr><th>Decision</th><th>Medicine</th><th>Dose</th><th>Why</th></tr></thead><tbody id="rows"></tbody></table></div>
+            <pre id="tab-json" class="hidden"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Generic read -->
+  <section id="view-read" class="grid hidden">
+    <div class="card">
+      <h2>Read any document</h2>
+      <div class="drop" id="drop2"><input type="file" id="file2" accept="image/jpeg,image/png,image/webp">Drop an image here or click to upload</div>
+      <label class="small">What should it extract? Leave empty for the whole page.</label>
+      <textarea id="prompt" placeholder="For example: list every item with its price as JSON"></textarea>
+      <button class="btn" id="run2" disabled>Read this page</button>
+      <p class="meta">This needs a model backend. The laptop demo mode only knows the sample pages.</p>
+    </div>
+    <div class="card"><div class="empty" id="empty2">The text the model reads appears here.</div><pre id="out2" class="hidden"></pre></div>
+  </section>
+
+  <!-- API docs -->
+  <section id="view-api" class="card hidden">
+    <h2>Use it from your own app</h2>
+    <p>Every check is one HTTP call. Interactive docs are at <a href="/docs">/docs</a>.</p>
+    <table>
+      <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /v1/check?profile=prescription</code></td><td>Reads the page and returns every line as accept, review or drop, with reasons and both readings.</td></tr>
+        <tr><td><code>POST /v1/read</code></td><td>Reads any document as Markdown, or extracts what your <code>prompt</code> asks for. No checks.</td></tr>
+        <tr><td><code>GET /v1/profiles</code></td><td>Document types that have checks.</td></tr>
+        <tr><td><code>GET /v1/health</code></td><td>Status, model backend and whether an API key is needed.</td></tr>
+      </tbody>
+    </table>
+    <h2 style="margin-top:18px">Example</h2>
+    <pre id="curl"></pre>
+    <p class="meta">Send your key in the <code>X-API-Key</code> header when the server has keys set. Images up to 10 MB, JPEG, PNG or WebP.</p>
+  </section>
+</main>
+
+<footer>Synthetic sample documents only. Decision support, not a medical device: a person checks every line that is not auto-accepted. Default model: BharatGen Patram 1.5.</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let chosen = null, chosenUrl = null, chosen2 = null;
+$('key').value = localStorage.getItem('mandu_key') || '';
+$('key').addEventListener('change', () => localStorage.setItem('mandu_key', $('key').value));
+const headers = () => $('key').value ? { 'X-API-Key': $('key').value } : {};
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  ['demo', 'read', 'api'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
+  $('steps').classList.toggle('hidden', b.dataset.view === 'api');
+});
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('tab-lines').classList.toggle('hidden', b.dataset.tab !== 'lines');
+  $('tab-json').classList.toggle('hidden', b.dataset.tab !== 'json');
+});
+
+function wireDrop(dropId, inputId, onFile) {
+  const d = $(dropId), inp = $(inputId);
+  d.onclick = () => inp.click();
+  inp.onchange = () => inp.files[0] && onFile(inp.files[0]);
+  d.ondragover = (e) => { e.preventDefault(); d.classList.add('hover'); };
+  d.ondragleave = () => d.classList.remove('hover');
+  d.ondrop = (e) => { e.preventDefault(); d.classList.remove('hover'); e.dataTransfer.files[0] && onFile(e.dataTransfer.files[0]); };
+}
+wireDrop('drop', 'file', (f) => { pick(f, URL.createObjectURL(f)); document.querySelectorAll('.samples img').forEach(i => i.classList.remove('on')); $('drop').textContent = f.name; });
+wireDrop('drop2', 'file2', (f) => { chosen2 = f; $('run2').disabled = false; $('drop2').textContent = f.name; });
+
+function pick(blob, url) { chosen = blob; chosenUrl = url; $('run').disabled = false; }
+
+async function loadSamples() {
+  try {
+    const r = await fetch('/v1/samples?limit=24'); const j = await r.json();
+    $('samples').innerHTML = '';
+    j.samples.forEach(s => {
+      const img = document.createElement('img');
+      img.src = s.image; img.alt = s.id + ': ' + s.tags.join(', '); img.title = s.id + '\n' + s.tags.join(', ');
+      img.onclick = async () => {
+        document.querySelectorAll('.samples img').forEach(i => i.classList.toggle('on', i === img));
+        const b = await (await fetch(s.image)).blob();
+        pick(new File([b], s.id + '.jpg', { type: 'image/jpeg' }), s.image);
+      };
+      $('samples').appendChild(img);
+    });
+  } catch (e) { $('samples').textContent = 'Samples could not be loaded.'; }
+}
+
+async function loadHealth() {
+  try {
+    const j = await (await fetch('/v1/health')).json();
+    let t = 'Backend: ' + j.backend + (j.model ? ' (' + j.model + ')' : '');
+    if (j.note) t += '. ' + j.note;
+    if (j.auth === 'api_key') t += ' An API key is required.';
+    $('backend').textContent = t;
+  } catch (e) { $('backend').textContent = 'The API is not reachable.'; }
+  $('curl').textContent =
+`curl -X POST "${location.origin}/v1/check?profile=prescription" \\
+  -H "X-API-Key: YOUR_KEY" \\
+  -F "file=@prescription.jpg"`;
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const badge = (d) => `<span class="chip ${d === 'drop' ? 'drop-d' : d}">${d === 'accept' ? 'Accept' : d === 'review' ? 'Review' : 'Dropped'}</span>`;
+const food = { after_food: 'after food', before_food: 'before food', none: '' };
+
+$('run').onclick = async () => {
+  $('run').disabled = true; $('run').textContent = 'Checking…';
+  const fd = new FormData(); fd.append('file', chosen);
+  try {
+    const r = await fetch('/v1/check?profile=prescription', { method: 'POST', body: fd, headers: headers() });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    $('empty').classList.add('hidden'); $('out').classList.remove('hidden');
+    $('previewImg').src = chosenUrl;
+    const s = j.summary;
+    $('chips').innerHTML = `<span class="chip accept">${s.accept} accepted</span><span class="chip review">${s.review} to review</span>` +
+      (s.drop ? `<span class="chip drop-d">${s.drop} crossed out</span>` : '');
+    $('status').textContent = (s.status === 'all_accepted' ? 'Every line passed the checks.' :
+      s.status === 'no_lines_read' ? 'No medicine lines could be read. The whole page goes to a person.' :
+      'Some lines need a person to look.') + ` ${j.seconds}s, ${j.backend.backend} backend.`;
+    $('rows').innerHTML = j.lines.map(l => {
+      const m = l.medicine, a = l.as_read;
+      const name = esc(m.name || a.name || '?') + (m.strength ? ' ' + esc(m.strength) + ' ' + esc(m.unit) : (a.strength ? ' ' + esc(a.strength) + '?' : ''));
+      const dose = [m.frequency || a.frequency, m.duration_days ? m.duration_days + ' days' : a.duration, food[m.food_timing] ?? a.timing].filter(Boolean).map(esc).join(' · ');
+      const why = l.reasons.length ? '<ul>' + l.reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<span class="meta">All checks passed</span>';
+      return `<tr><td>${badge(l.decision)}</td><td>${name}</td><td>${dose}</td><td>${why}</td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="meta">No lines read.</td></tr>';
+    $('tab-json').textContent = JSON.stringify(j, null, 2);
+  } catch (e) {
+    $('empty').classList.remove('hidden'); $('out').classList.add('hidden');
+    $('empty').innerHTML = '<span class="error">' + esc(e.message) + '</span>';
+  } finally { $('run').disabled = false; $('run').textContent = 'Check this page'; }
+};
+
+$('run2').onclick = async () => {
+  $('run2').disabled = true; $('run2').textContent = 'Reading…';
+  const fd = new FormData(); fd.append('file', chosen2); if ($('prompt').value) fd.append('prompt', $('prompt').value);
+  try {
+    const r = await fetch('/v1/read', { method: 'POST', body: fd, headers: headers() });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.statusText);
+    $('empty2').classList.add('hidden'); $('out2').classList.remove('hidden'); $('out2').textContent = j.text;
+  } catch (e) { $('empty2').classList.remove('hidden'); $('out2').classList.add('hidden'); $('empty2').innerHTML = '<span class="error">' + esc(e.message) + '</span>'; }
+  finally { $('run2').disabled = false; $('run2').textContent = 'Read this page'; }
+};
+
+loadSamples(); loadHealth();
+</script>
+</body>
+</html>

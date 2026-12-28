@@ -77,7 +77,7 @@ def check_line(line: dict, pass2: dict | None, tier: str, thr: Thresholds) -> di
 
     # Level 1: Patram's own abstention
     if line.get("unclear_fields"):
-        reasons.append("Patram marked unclear: " + ", ".join(line["unclear_fields"]))
+        reasons.append("the reader marked unclear: " + ", ".join(line["unclear_fields"]))
     for f in ("name", "strength", "frequency"):
         if line.get(f) in (None, "") or N.is_unclear(line.get(f)):
             reasons.append(f"{f} missing")
