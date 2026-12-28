@@ -95,11 +95,13 @@ python eval.py --split test
 
 Laptop needs only `requirements.txt` (Pillow, NumPy). Never commit `HF_TOKEN` or `.env`.
 
-## Current status (2026-12-27)
+## Current status (2026-12-28)
 
-- Unit tests and mock pipeline pass on Windows, Python 3.13.
-- No real Patram outputs yet. `outputs/pass1.jsonl` and `config/thresholds.json` do not exist.
-- README "Results" section is empty until the Kaggle run.
+- Unit tests, API tests and mock pipeline pass on Windows, Python 3.13.
+- Real Patram outputs for all 150 pages are in `outputs/`. Thresholds are frozen in
+  `config/thresholds.json`. The test split has been scored: do not tune anything on it.
+- Test result: raw 39 silent errors in 245 accepted lines, full 0 in 193 at 82.8% coverage. Details
+  and failures are in the README "Results" section.
 - Handwriting kit photos (`data/handwriting_kit/images/`) not collected yet.
 
 ## Watch out

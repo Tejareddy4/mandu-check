@@ -25,6 +25,7 @@ def test_timing():
     for text, want in [("after food", "after_food"), ("A/F", "after_food"), ("(खाने के बाद)", "after_food"),
                        ("భోజనం తర్వాత", "after_food"), ("bhojanam tarvata", "after_food"),
                        ("खाने से पहले", "before_food"), ("B/F", "before_food"), ("", "none"), (None, "none"),
+                       ("(A/F)", "after_food"), ("(B/F)", "before_food"), ("()", None), ("(TDS)", None),
                        ("???", None)]:
         assert N.timing(text) == want, (text, N.timing(text))
 

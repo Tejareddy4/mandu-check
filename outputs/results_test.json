@@ -1,0 +1,86 @@
+{
+  "split": "test",
+  "mock": false,
+  "thresholds": {
+    "name_min_ratio": 0.96,
+    "name_min_margin": 0.12,
+    "pass2_min_prob": 0.7
+  },
+  "levels": {
+    "raw": {
+      "accepted": 245,
+      "silent_errors": 39,
+      "silent_error_rate": 0.15918367346938775,
+      "coverage": 0.8841201716738197,
+      "sent_to_review": 2,
+      "dropped_crossed_out": 24,
+      "wrongly_dropped": 15
+    },
+    "rules": {
+      "accepted": 206,
+      "silent_errors": 0,
+      "silent_error_rate": 0.0,
+      "coverage": 0.8841201716738197,
+      "sent_to_review": 65,
+      "dropped_crossed_out": 0,
+      "wrongly_dropped": 0
+    },
+    "full": {
+      "accepted": 193,
+      "silent_errors": 0,
+      "silent_error_rate": 0.0,
+      "coverage": 0.8283261802575107,
+      "sent_to_review": 78,
+      "dropped_crossed_out": 0,
+      "wrongly_dropped": 0
+    }
+  },
+  "intervals_95": {
+    "raw": {
+      "silent_error_rate": [
+        0.11328125,
+        0.21052631578947367
+      ],
+      "coverage": [
+        0.8340425531914893,
+        0.9276595744680851
+      ]
+    },
+    "rules": {
+      "silent_error_rate": [
+        0.0,
+        0.0
+      ],
+      "coverage": [
+        0.8340425531914893,
+        0.9276595744680851
+      ]
+    },
+    "full": {
+      "silent_error_rate": [
+        0.0,
+        0.0
+      ],
+      "coverage": [
+        0.7665198237885462,
+        0.8808510638297873
+      ]
+    }
+  },
+  "field_accuracy": {
+    "name": 1.0,
+    "strength": 1.0,
+    "unit": 0.9351145038167938,
+    "frequency": 1.0,
+    "duration_days": 1.0,
+    "timing": 0.8778625954198473
+  },
+  "abstention": {
+    "smudged_total": 17,
+    "smudged_abstained": 17,
+    "struck_total": 9,
+    "struck_flagged": 9,
+    "blank_total": 12,
+    "blank_null": 12
+  }
+}

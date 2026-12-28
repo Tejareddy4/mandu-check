@@ -102,6 +102,7 @@ def timing(text):
     s = _clean(text)
     if s in {"", "none", "null", "not written", "n/a", "na"}:
         return "none"
+    s = s.strip("()[] ")  # pages print the note as "(A/F)"
     for canon, words in TIMING_WORDS.items():
         for w in words:
             if w == s or (len(w) > 3 and w in s):

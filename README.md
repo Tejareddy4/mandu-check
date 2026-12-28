@@ -125,7 +125,40 @@ Setup, endpoints, API keys and Docker: [docs/API.md](docs/API.md).
 
 ## Results
 
-_Filled in after the Kaggle run._
+Real Patram 1.5 outputs, test split, scored once with frozen thresholds: 75 pages, 271 medicine lines,
+233 of which a perfect reader could accept.
+
+| level | auto-accepted | silent errors | silent error rate (95% CI) | coverage (95% CI) | to review | medicines wrongly dropped |
+|---|---|---|---|---|---|---|
+| raw Patram | 245 | **39** | 15.9% (11.3% to 21.1%) | 88.4% (83.4% to 92.8%) | 2 | 15 |
+| + rules | 206 | **0** | 0.0% | 88.4% (83.4% to 92.8%) | 65 | 0 |
+| full Mandu Check | 193 | **0** | 0.0% | 82.8% (76.7% to 88.1%) | 78 | 0 |
+
+Zero errors seen is not proof of a zero error rate. With 0 errors in 193 accepted lines, the true rate
+could still be up to about 1.5% (one-sided 95% bound, treating lines as independent).
+
+**What Patram did well.** On matched lines it read every medicine name, dose pattern, duration and
+readable strength correctly. It abstained on all 17 smudged strengths, returned null for all 12 blank
+durations and flagged all 9 crossed-out lines.
+
+**Where the 39 raw errors came from**
+
+- 27 misread food notes, nearly all Telugu. On `rx_007`, "భోజనం తర్వాత" (after food) came back as
+  "బ్రోజిన్ తర్వాత", which is not a word. A few Hindi notes came back in Telugu script (`rx_111`).
+- 12 lines with a blank duration. Patram correctly returned null, but trusting the line as it stands
+  means nobody notices that the duration is missing.
+
+**Other failures we found**
+
+- Patram called 15 smudged lines "crossed out" (for example Atorvastatin on `rx_007`). Trusting that
+  flag would silently lose a real medicine, so Mandu Check sends these lines to a pharmacist.
+- The second pass caught no extra errors on this test set. The rules had already stopped all 39, and
+  pass 2 sent 13 correct lines to review, mostly because its answer included the neighbouring field
+  ("TDS 7d" for "7d"). We keep it as a safety net for misread strengths and doses, which these pages
+  did not produce.
+
+While checking the dev and calibration pages, before scoring the test split, we fixed a bug in our own
+food-note parser: it rejected "(A/F)" and "(B/F)" because of the brackets.
 
 ## Files
 
