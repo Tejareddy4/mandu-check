@@ -2,7 +2,7 @@
 
 Document checking as a service. A client uploads a document image. The service reads it with a
 vision model and checks every line. Each line comes back as `accept`, `review` (with reasons) or
-`drop` (crossed out). Any app can call it over HTTP. The demo website at `/` uses the same endpoints.
+`drop` (kept for compatibility, always 0: a crossed-out line now comes back as `review`). Any app can call it over HTTP. The demo website at `/` uses the same endpoints.
 
 The model is a setting, not part of the API. The default is BharatGen's Patram 1.5. Any
 OpenAI-compatible vision endpoint also works.

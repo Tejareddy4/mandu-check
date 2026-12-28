@@ -99,6 +99,8 @@ def score(cases, p1, p2, thr: Thresholds):
             for t in TIERS:
                 d = check_line(line, p2.get((c["id"], pi)), t, thr)
                 res[t][d["decision"]] += 1
+                if d["decision"] == "drop" and g is not None and not g["struck"]:
+                    res[t]["wrongly_dropped"] += 1  # a real medicine nobody would see
                 if d["decision"] != "accept":
                     continue
                 v = d["values"]
@@ -147,6 +149,7 @@ def summary(r):
         "coverage": r["accepted_correct"] / r["acceptable"] if r["acceptable"] else 0.0,
         "sent_to_review": r["review"],
         "dropped_crossed_out": r["drop"],
+        "wrongly_dropped": r["wrongly_dropped"],
     }
 
 
@@ -225,13 +228,13 @@ def main():
     print(f"Split: {args.split}  pages: {len(cases)}  medicine lines: {n_lines}  "
           f"auto-acceptable lines: {res['raw']['acceptable']}")
     print(f"Thresholds: {thr.to_dict()}\n")
-    print(f"{'level':<8}{'accepted':>9}{'silent errors':>15}{'error rate':>12}{'coverage':>10}{'review':>8}{'dropped':>9}")
+    print(f"{'level':<8}{'accepted':>9}{'silent errors':>15}{'error rate':>12}{'coverage':>10}{'review':>8}{'dropped':>9}{'wrongly dropped':>17}")
     table = {}
     for t in TIERS:
         s = summary(res[t])
         table[t] = s
         print(f"{t:<8}{s['accepted']:>9}{s['silent_errors']:>15}{pct(s['silent_error_rate']):>12}"
-              f"{pct(s['coverage']):>10}{s['sent_to_review']:>8}{s['dropped_crossed_out']:>9}")
+              f"{pct(s['coverage']):>10}{s['sent_to_review']:>8}{s['dropped_crossed_out']:>9}{s['wrongly_dropped']:>17}")
 
     print("\n95% intervals (2,000 page-level bootstrap resamples):")
     intervals = {}
@@ -264,14 +267,14 @@ def main():
         print(f"\nPages with no usable JSON from Patram: {res['raw']['unparsed_pages']}")
 
     if args.md:
-        rows = ["| level | auto-accepted | silent errors | silent error rate (95% CI) | coverage (95% CI) | to review |",
-                "|---|---|---|---|---|---|"]
+        rows = ["| level | auto-accepted | silent errors | silent error rate (95% CI) | coverage (95% CI) | to review | medicines wrongly dropped |",
+                "|---|---|---|---|---|---|---|"]
         for t in TIERS:
             s_, iv = table[t], intervals[t]
             rows.append(f"| {t} | {s_['accepted']} | {s_['silent_errors']} | {pct(s_['silent_error_rate']).strip()} "
                         f"({pct(iv['silent_error_rate'][0]).strip()} to {pct(iv['silent_error_rate'][1]).strip()}) | "
                         f"{pct(s_['coverage']).strip()} ({pct(iv['coverage'][0]).strip()} to {pct(iv['coverage'][1]).strip()}) | "
-                        f"{s_['sent_to_review']} |")
+                        f"{s_['sent_to_review']} | {s_['wrongly_dropped']} |")
         head = (f"{'MOCK, simulated outputs. ' if args.mock else ''}Split: {args.split}, {len(cases)} pages, "
                 f"{n_lines} medicine lines, thresholds {thr.to_dict()}\n\n")
         Path(args.md).write_text(head + "\n".join(rows) + "\n")

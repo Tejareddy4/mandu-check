@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mandu Check: document checking API</title>
-<meta name="description" content="Upload a prescription or any document image. Mandu Check reads it and marks every line accept, review or drop, with reasons.">
+<meta name="description" content="Upload a prescription or any document image. Mandu Check reads it and marks every line accept or review, with reasons.">
 <style>
   :root {
     --ink: #13212b; --muted: #5b6b77; --line: #dfe5ea; --bg: #f6f8f9; --card: #ffffff;
@@ -91,7 +91,7 @@
     <div><b>1. Read</b>The model reads the whole page into JSON, copying values as written and flagging what it can't read.</div>
     <div><b>2. Rules</b>Known medicine, usual strength, dose pattern, duration and food note, in English, Hindi or Telugu.</div>
     <div><b>3. Read again</b>Each field is asked again on its own. Both readings must agree, with enough confidence.</div>
-    <div><b>4. Decide</b>Accept, review with reasons, or drop a crossed-out line. Nothing is guessed.</div>
+    <div><b>4. Decide</b>Accept, or send to a person with reasons. Crossed-out lines are confirmed by a person too. Nothing is guessed.</div>
   </section>
 
   <!-- Prescription check -->
@@ -153,7 +153,7 @@
     <table>
       <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td><code>POST /v1/check?profile=prescription</code></td><td>Reads the page and returns every line as accept, review or drop, with reasons and both readings.</td></tr>
+        <tr><td><code>POST /v1/check?profile=prescription</code></td><td>Reads the page and returns every line as accept or review, with reasons and both readings.</td></tr>
         <tr><td><code>POST /v1/read</code></td><td>Reads any document as Markdown, or extracts what your <code>prompt</code> asks for. No checks.</td></tr>
         <tr><td><code>GET /v1/profiles</code></td><td>Document types that have checks.</td></tr>
         <tr><td><code>GET /v1/health</code></td><td>Status, model backend and whether an API key is needed.</td></tr>
@@ -208,9 +208,9 @@ async function loadResults() {
     const pct = (x) => (100 * x).toFixed(1) + '%', ci = (a) => ` <span class="meta">(${pct(a[0])} to ${pct(a[1])})</span>`;
     const label = { raw: 'Patram alone', rules: 'Patram + rules', full: 'Mandu Check' };
     box.classList.remove('meta');
-    box.innerHTML = '<table><thead><tr><th>Level</th><th>Auto-accepted</th><th>Silent errors</th><th>Silent error rate (95% CI)</th><th>Coverage (95% CI)</th><th>To review</th></tr></thead><tbody>' +
+    box.innerHTML = '<table><thead><tr><th>Level</th><th>Auto-accepted</th><th>Silent errors</th><th>Silent error rate (95% CI)</th><th>Coverage (95% CI)</th><th>To review</th><th>Medicines wrongly dropped</th></tr></thead><tbody>' +
       ['raw', 'rules', 'full'].map(t => { const s = j.levels[t], i = j.intervals_95[t];
-        return `<tr><td><b>${label[t]}</b></td><td>${s.accepted}</td><td>${s.silent_errors}</td><td>${pct(s.silent_error_rate)}${ci(i.silent_error_rate)}</td><td>${pct(s.coverage)}${ci(i.coverage)}</td><td>${s.sent_to_review}</td></tr>`; }).join('') +
+        return `<tr><td><b>${label[t]}</b></td><td>${s.accepted}</td><td>${s.silent_errors}</td><td>${pct(s.silent_error_rate)}${ci(i.silent_error_rate)}</td><td>${pct(s.coverage)}${ci(i.coverage)}</td><td>${s.sent_to_review}</td><td>${s.wrongly_dropped ?? "–"}</td></tr>`; }).join('') +
       '</tbody></table><p class="meta">A silent error is a wrong line that was auto-accepted. Coverage is the share of readable lines accepted correctly. ' +
       (j.levels.full.silent_errors ? '' : `No errors in ${j.levels.full.accepted} accepted lines does not prove a zero error rate. `) +
       'Reproduce with <code>python eval.py</code>.</p>';
@@ -282,7 +282,9 @@ $('run').onclick = async () => {
     $('caught').classList.toggle('hidden', !known);
     $('caught').textContent = !rawWrong ? 'The model alone accepted no wrong lines on this page.' :
       `The model alone would accept ${rawWrong} wrong line${rawWrong > 1 ? 's' : ''}. Mandu Check stopped ${rawWrong - slipped} of ${rawWrong}.`;
-    const mark = (l, d) => d === 'accept' && l.truth && !l.truth.correct
+    const lost = (l, d) => d === 'drop' && l.truth && !['crossed out', 'line not on the page'].includes(l.truth.error);
+    const mark = (l, d) => lost(l, d) ? '<span class="chip wrong">Dropped, wrong</span><div class="bad">This line is not crossed out</div>'
+      : d === 'accept' && l.truth && !l.truth.correct
       ? `<span class="chip wrong">Accepted, wrong</span><div class="bad">${esc(truthText(l.truth))}</div>` : badge(d);
     $('rows').innerHTML = j.lines.map(l => {
       const m = l.medicine, a = l.as_read;

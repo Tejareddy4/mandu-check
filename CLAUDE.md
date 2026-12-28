@@ -38,7 +38,7 @@ error for more coverage. Abstaining is a correct answer.
 image -> Patram pass 1 (whole page to JSON)
       -> rules (known medicine, usual strength, dose pattern, duration, food note)
       -> Patram pass 2 (re-ask strength, frequency, duration, crossed-out per line)
-      -> accept / review (with reasons) / drop (crossed out)
+      -> accept / review (with reasons; crossed-out lines too, only the raw level drops)
 ```
 
 Pass 2 runs only for lines that could still be accepted. Both passes must agree, and pass 2 must

@@ -47,6 +47,8 @@ def test_checker_rules():
     bad_dose = dict(good, strength="6500")
     assert check_line(bad_dose, None, "rules", thr)["decision"] == "review"
     assert check_line(dict(good, crossed_out=True), None, "raw", thr)["decision"] == "drop"
+    for tier in ("rules", "full"):  # a pharmacist must confirm a crossed-out line, never a silent drop
+        assert check_line(dict(good, crossed_out=True), None, tier, thr)["decision"] == "review"
     assert check_line(dict(good, unclear_fields=["strength"]), None, "raw", thr)["decision"] == "review"
     assert check_line(dict(good, name="Hydroxyzlne"), None, "rules", thr)["decision"] == "review"
 

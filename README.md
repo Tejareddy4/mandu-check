@@ -28,7 +28,7 @@ Patram pass 2 ── re-ask strength, dose pattern, duration and "crossed out?" 
       │   (only for lines the rules haven't already sent to review)
       │   both passes must agree, and pass 2 must be confident
       ▼
-accept  /  review (with reasons)  /  drop (crossed out)
+accept  /  review (with reasons; crossed-out lines go here too)
 ```
 
 Three levels are scored on the same cached Patram outputs:
@@ -56,7 +56,8 @@ split 30 dev / 45 calibration / 75 test by a fixed seed. Hard cases are tagged:
 
 **Metrics.** *Silent error rate*: wrong lines among auto-accepted lines (a crossed-out, smudged,
 blank or invented line counts as wrong if accepted). *Coverage*: correctly auto-accepted lines out of
-lines a perfect reader could accept. Thresholds are chosen on the calibration split only, frozen in
+lines a perfect reader could accept. *Wrongly dropped*: real medicines left out because Patram called
+them crossed out. Only the raw level drops lines; Mandu Check asks a pharmacist to confirm. Thresholds are chosen on the calibration split only, frozen in
 `config/thresholds.json`, and the test split is scored once. Every number comes with a 95% interval
 from 2,000 page-level bootstrap resamples, so a small test set can't hide behind a single figure.
 
@@ -111,7 +112,7 @@ python eval.py --mock --calibrate
 ## API service and demo website
 
 Mandu Check also runs as a document-checking service that any app can call. Upload an image to
-`POST /v1/check` and get every line back as accept, review or drop, with reasons. A demo website at
+`POST /v1/check` and get every line back as accept or review, with reasons. A demo website at
 `/` uses the same endpoints. The model is a setting: Patram 1.5 locally, any OpenAI-compatible
 vision endpoint, or cached outputs for a no-GPU laptop demo.
 
@@ -132,7 +133,7 @@ _Filled in after the Kaggle run._
 |---|---|
 | `mandu_check/generate.py` | synthetic prescriptions and ground truth |
 | `mandu_check/patram_run.py` | Patram pass 1 and pass 2, cached to `outputs/` |
-| `mandu_check/checker.py` | accept / review / drop with reasons |
+| `mandu_check/checker.py` | accept / review with reasons (raw level can also drop) |
 | `mandu_check/normalize.py` | dose patterns, durations, strengths, food notes in English, Hindi, Telugu |
 | `mandu_check/run_one.py` | check any new page end to end |
 | `eval.py` | one script that scores everything, with bootstrap intervals |

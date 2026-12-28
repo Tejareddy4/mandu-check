@@ -6,7 +6,7 @@ Three levels are compared on the same cached Patram outputs:
   full  - rules + a second Patram pass that re-asks each field on its own; both passes must agree,
           and the second pass must be confident
 
-A line is "accept", "review" (a pharmacist looks) or "drop" (crossed out on the page).
+A line is "accept", "review" (a pharmacist looks) or "drop" (crossed out; raw level only).
 Every review carries reasons a pharmacist can read.
 """
 from __future__ import annotations
@@ -73,7 +73,11 @@ def check_line(line: dict, pass2: dict | None, tier: str, thr: Thresholds) -> di
     vals = canonical(line)
     reasons = []
     if line.get("crossed_out"):
-        return {"decision": "drop", "reasons": ["crossed out on the page"], "values": vals}
+        # Patram can mistake a smudge for a strike-through, so only the raw level drops on its word alone.
+        if tier == "raw":
+            return {"decision": "drop", "reasons": ["crossed out on the page"], "values": vals}
+        return {"decision": "review", "values": vals,
+                "reasons": ["the reader says this line is crossed out: confirm before leaving it out"]}
 
     # Level 1: Patram's own abstention
     if line.get("unclear_fields"):

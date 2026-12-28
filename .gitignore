@@ -3,3 +3,5 @@ __pycache__/
 .ipynb_checkpoints/
 .env
 *.zip
+# 1,000-page set, regenerate: python -m mandu_check.generate --n 1000 --seed 2026 --out data/synth1000
+data/synth1000/
