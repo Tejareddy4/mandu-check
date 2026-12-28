@@ -67,6 +67,10 @@ Set `MANDU_API_KEYS` before you put the service on the internet.
 | `GET /v1/profiles` | Document types that have checks. |
 | `GET /v1/health` | Status, backend, model and whether a key is needed. |
 | `GET /v1/samples` | Synthetic sample pages for trying the API. |
+| `GET /v1/results` | Scores of the real Patram run (`outputs/results_test.json`), or `{"available": false}`. Never simulated numbers. |
+
+Each line also carries `raw_decision`: what the model alone would do, with no checks. For the bundled
+sample pages in `cached` mode, `truth` says whether the reading is right, scored as in `eval.py`.
 
 ### Example
 

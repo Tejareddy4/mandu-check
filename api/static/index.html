@@ -41,7 +41,7 @@
   @media (max-width: 700px) { .preview { grid-template-columns: 1fr; } }
   .preview img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  .chip { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .chip { display: inline-block; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
   .accept { background: var(--ok-bg); color: var(--ok); }
   .review { background: var(--warn-bg); color: var(--warn); }
   .drop-d { background: var(--drop-bg); color: var(--drop); }
@@ -56,6 +56,14 @@
   .tabs button { background: none; border: 0; padding: 6px 0; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
   .tabs button.on { color: var(--ink); border-color: var(--brand); }
   .hidden { display: none !important; }
+  .wrong { background: #fde8e6; color: var(--err); }
+  .bad { color: var(--err); font-size: 13px; margin-top: 4px; }
+  .banner { background: #fff2d9; color: #7a4800; border: 1px solid #f0cf94; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
+  .caught { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+  .pins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pins button { padding: 0 0 6px; background: none; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); overflow: hidden; }
+  .pins button.on { outline: 3px solid var(--brand); }
+  .pins img { display: block; width: 100%; aspect-ratio: 3/4; object-fit: cover; margin-bottom: 6px; }
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
   @media (max-width: 800px) { .steps { grid-template-columns: 1fr 1fr; } }
   .steps div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13.5px; }
@@ -72,6 +80,7 @@
     <nav>
       <button class="on" data-view="demo">Check a prescription</button>
       <button data-view="read">Read any document</button>
+      <button data-view="results">Results</button>
       <button data-view="api">API</button>
     </nav>
   </div>
@@ -90,7 +99,9 @@
     <div class="card">
       <h2>Choose a page</h2>
       <div class="drop" id="drop"><input type="file" id="file" accept="image/jpeg,image/png,image/webp">Drop an image here or click to upload</div>
-      <label class="small">Or pick a synthetic sample</label>
+      <label class="small">Try one of these</label>
+      <div class="pins" id="pins"></div>
+      <label class="small">Or pick another synthetic sample</label>
       <div class="samples" id="samples"></div>
       <label class="small">API key (only if the server asks for one)</label>
       <input type="password" id="key" placeholder="X-API-Key" autocomplete="off">
@@ -103,10 +114,12 @@
         <div class="preview">
           <img id="previewImg" alt="Selected page">
           <div>
+            <div class="banner hidden" id="simulated"><b>Simulated answers.</b> These readings were made up to test the pipeline. They are not Patram's.</div>
+            <p class="caught hidden" id="caught"></p>
             <div class="chips" id="chips"></div>
             <p class="meta" id="status"></p>
             <div class="tabs"><button class="on" data-tab="lines">Lines</button><button data-tab="json">JSON</button></div>
-            <div id="tab-lines"><table><thead><tr><th>Decision</th><th>Medicine</th><th>Dose</th><th>Why</th></tr></thead><tbody id="rows"></tbody></table></div>
+            <div id="tab-lines"><table><thead><tr><th>What was read</th><th>Model alone</th><th>Mandu Check</th></tr></thead><tbody id="rows"></tbody></table></div>
             <pre id="tab-json" class="hidden"></pre>
           </div>
         </div>
@@ -125,6 +138,12 @@
       <p class="meta">This needs a model backend. The laptop demo mode only knows the sample pages.</p>
     </div>
     <div class="card"><div class="empty" id="empty2">The text the model reads appears here.</div><pre id="out2" class="hidden"></pre></div>
+  </section>
+
+  <!-- Results -->
+  <section id="view-results" class="card hidden">
+    <h2>Results on the test split</h2>
+    <div id="resultsBody" class="meta">Loading…</div>
   </section>
 
   <!-- API docs -->
@@ -157,8 +176,8 @@ const headers = () => $('key').value ? { 'X-API-Key': $('key').value } : {};
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
-  ['demo', 'read', 'api'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
-  $('steps').classList.toggle('hidden', b.dataset.view === 'api');
+  ['demo', 'read', 'results', 'api'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
+  $('steps').classList.toggle('hidden', b.dataset.view === 'api' || b.dataset.view === 'results');
 });
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
@@ -174,10 +193,29 @@ function wireDrop(dropId, inputId, onFile) {
   d.ondragleave = () => d.classList.remove('hover');
   d.ondrop = (e) => { e.preventDefault(); d.classList.remove('hover'); e.dataTransfer.files[0] && onFile(e.dataTransfer.files[0]); };
 }
-wireDrop('drop', 'file', (f) => { pick(f, URL.createObjectURL(f)); document.querySelectorAll('.samples img').forEach(i => i.classList.remove('on')); $('drop').textContent = f.name; });
-wireDrop('drop2', 'file2', (f) => { chosen2 = f; $('run2').disabled = false; $('drop2').textContent = f.name; });
+wireDrop('drop', 'file', (f) => { pick(f, URL.createObjectURL(f)); markSample(null); $('drop').lastChild.textContent = f.name; });
+wireDrop('drop2', 'file2', (f) => { chosen2 = f; $('run2').disabled = false; $('drop2').lastChild.textContent = f.name; });
 
 function pick(blob, url) { chosen = blob; chosenUrl = url; $('run').disabled = false; }
+
+function markSample(el) { document.querySelectorAll('.samples img, .pins button').forEach(i => i.classList.toggle('on', i === el)); }
+
+async function loadResults() {
+  const box = $('resultsBody');
+  try {
+    const j = await (await fetch('/v1/results')).json();
+    if (!j.available) { box.textContent = 'No real Patram run has been scored yet. Simulated numbers are never shown here.'; return; }
+    const pct = (x) => (100 * x).toFixed(1) + '%', ci = (a) => ` <span class="meta">(${pct(a[0])} to ${pct(a[1])})</span>`;
+    const label = { raw: 'Patram alone', rules: 'Patram + rules', full: 'Mandu Check' };
+    box.classList.remove('meta');
+    box.innerHTML = '<table><thead><tr><th>Level</th><th>Auto-accepted</th><th>Silent errors</th><th>Silent error rate (95% CI)</th><th>Coverage (95% CI)</th><th>To review</th></tr></thead><tbody>' +
+      ['raw', 'rules', 'full'].map(t => { const s = j.levels[t], i = j.intervals_95[t];
+        return `<tr><td><b>${label[t]}</b></td><td>${s.accepted}</td><td>${s.silent_errors}</td><td>${pct(s.silent_error_rate)}${ci(i.silent_error_rate)}</td><td>${pct(s.coverage)}${ci(i.coverage)}</td><td>${s.sent_to_review}</td></tr>`; }).join('') +
+      '</tbody></table><p class="meta">A silent error is a wrong line that was auto-accepted. Coverage is the share of readable lines accepted correctly. ' +
+      (j.levels.full.silent_errors ? '' : `No errors in ${j.levels.full.accepted} accepted lines does not prove a zero error rate. `) +
+      'Reproduce with <code>python eval.py</code>.</p>';
+  } catch (e) { box.textContent = 'Results could not be loaded.'; }
+}
 
 async function loadSamples() {
   try {
@@ -186,12 +224,15 @@ async function loadSamples() {
     j.samples.forEach(s => {
       const img = document.createElement('img');
       img.src = s.image; img.alt = s.id + ': ' + s.tags.join(', '); img.title = s.id + '\n' + s.tags.join(', ');
-      img.onclick = async () => {
-        document.querySelectorAll('.samples img').forEach(i => i.classList.toggle('on', i === img));
+      let el = img;
+      if (s.demo) { el = document.createElement('button'); el.append(img, s.demo); }
+      el.onclick = async () => {
+        markSample(el);
         const b = await (await fetch(s.image)).blob();
         pick(new File([b], s.id + '.jpg', { type: 'image/jpeg' }), s.image);
+        if (s.demo) $('run').click();
       };
-      $('samples').appendChild(img);
+      $(s.demo ? 'pins' : 'samples').appendChild(el);
     });
   } catch (e) { $('samples').textContent = 'Samples could not be loaded.'; }
 }
@@ -213,6 +254,10 @@ async function loadHealth() {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const badge = (d) => `<span class="chip ${d === 'drop' ? 'drop-d' : d}">${d === 'accept' ? 'Accept' : d === 'review' ? 'Review' : 'Dropped'}</span>`;
 const food = { after_food: 'after food', before_food: 'before food', none: '' };
+const FIELD = { name: 'medicine', strength: 'strength', unit: 'unit', frequency: 'dose pattern', duration_days: 'days', timing: 'food note' };
+const truthText = (t) => Object.keys(t.expected).length
+  ? 'Page says ' + Object.entries(t.expected).map(([f, v]) => `${FIELD[f]}: ${f === 'timing' ? (food[v] || 'nothing') : v}`).join(', ')
+  : { 'crossed out': 'This line is crossed out', 'smudged field': 'The strength is smudged and cannot be read', 'blank field': 'The duration is blank on the page' }[t.error] || 'This line is not on the page';
 
 $('run').onclick = async () => {
   $('run').disabled = true; $('run').textContent = 'Checking…';
@@ -229,13 +274,23 @@ $('run').onclick = async () => {
     $('status').textContent = (s.status === 'all_accepted' ? 'Every line passed the checks.' :
       s.status === 'no_lines_read' ? 'No medicine lines could be read. The whole page goes to a person.' :
       'Some lines need a person to look.') + ` ${j.seconds}s, ${j.backend.backend} backend.`;
+    $('simulated').classList.toggle('hidden', j.backend.answers_from !== 'mock');
+    // Only sample pages carry known answers, so only they can say what was right or wrong.
+    const known = j.lines.some(l => l.truth);
+    const wrong = (key) => j.lines.filter(l => l.truth && !l.truth.correct && l[key] === 'accept').length;
+    const rawWrong = wrong('raw_decision'), slipped = wrong('decision');
+    $('caught').classList.toggle('hidden', !known);
+    $('caught').textContent = !rawWrong ? 'The model alone accepted no wrong lines on this page.' :
+      `The model alone would accept ${rawWrong} wrong line${rawWrong > 1 ? 's' : ''}. Mandu Check stopped ${rawWrong - slipped} of ${rawWrong}.`;
+    const mark = (l, d) => d === 'accept' && l.truth && !l.truth.correct
+      ? `<span class="chip wrong">Accepted, wrong</span><div class="bad">${esc(truthText(l.truth))}</div>` : badge(d);
     $('rows').innerHTML = j.lines.map(l => {
       const m = l.medicine, a = l.as_read;
       const name = esc(m.name || a.name || '?') + (m.strength ? ' ' + esc(m.strength) + ' ' + esc(m.unit) : (a.strength ? ' ' + esc(a.strength) + '?' : ''));
       const dose = [m.frequency || a.frequency, m.duration_days ? m.duration_days + ' days' : a.duration, food[m.food_timing] ?? a.timing].filter(Boolean).map(esc).join(' · ');
       const why = l.reasons.length ? '<ul>' + l.reasons.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<span class="meta">All checks passed</span>';
-      return `<tr><td>${badge(l.decision)}</td><td>${name}</td><td>${dose}</td><td>${why}</td></tr>`;
-    }).join('') || '<tr><td colspan="4" class="meta">No lines read.</td></tr>';
+      return `<tr><td><b>${name}</b><br>${dose}</td><td>${mark(l, l.raw_decision)}</td><td>${mark(l, l.decision)}<div style="margin-top:6px">${why}</div></td></tr>`;
+    }).join('') || '<tr><td colspan="3" class="meta">No lines read.</td></tr>';
     $('tab-json').textContent = JSON.stringify(j, null, 2);
   } catch (e) {
     $('empty').classList.remove('hidden'); $('out').classList.add('hidden');
@@ -255,7 +310,7 @@ $('run2').onclick = async () => {
   finally { $('run2').disabled = false; $('run2').textContent = 'Read this page'; }
 };
 
-loadSamples(); loadHealth();
+loadSamples(); loadHealth(); loadResults();
 </script>
 </body>
 </html>

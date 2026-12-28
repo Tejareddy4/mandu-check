@@ -63,6 +63,9 @@ Three levels are scored on the same cached outputs:
 | `mandu_check/checker.py` | accept / review / drop decision and thresholds |
 | `mandu_check/run_one.py` | check any new page end to end (GPU) |
 | `mandu_check/mock.py` | simulated Patram outputs, made-up error rates |
+| `mandu_check/backends.py`, `mandu_check/pipeline.py` | swappable model backends and the checks behind the API |
+| `api/app.py`, `api/static/index.html` | API service and demo website (contract in `docs/API.md`) |
+| `tests/test_api.py` | site decisions must equal `eval.py` scoring |
 | `eval.py` | all scoring, calibration, bootstrap intervals |
 | `config/medicines.json` | generic names with usual strengths |
 | `data/synth/` | 150 pages: 30 dev, 45 calibration, 75 test |
@@ -73,6 +76,8 @@ Three levels are scored on the same cached outputs:
 
 ```bash
 python tests/test_normalize.py                        # unit tests
+python tests/test_api.py                              # needs requirements-api.txt
+python -m uvicorn api.app:app --port 8000             # demo website
 python -m mandu_check.mock                            # simulated outputs
 python eval.py --mock --calibrate                     # pipeline check, no GPU
 python eval.py                                        # score real cached outputs

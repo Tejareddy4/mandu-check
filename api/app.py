@@ -19,6 +19,7 @@ import os
 import secrets
 import sys
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
@@ -29,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import eval as scoring  # noqa: E402  (the repo's eval.py)
 from mandu_check.backends import make_backend  # noqa: E402
 from mandu_check.checker import Thresholds  # noqa: E402
 from mandu_check.pipeline import PROFILES, check_prescription, read_document  # noqa: E402
@@ -37,6 +39,8 @@ VERSION = "0.1.0"
 MAX_BYTES = int(float(os.getenv("MANDU_MAX_MB", "10")) * 1024 * 1024)
 API_KEYS = {k.strip() for k in os.getenv("MANDU_API_KEYS", "").split(",") if k.strip()}
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+# Shown first on the demo site. Labels describe the page, not how well it was read.
+DEMO_PAGES = {"rx_129": "Clean print", "rx_120": "Handwritten", "rx_119": "Smudged"}
 
 app = FastAPI(
     title="Mandu Check API",
@@ -95,6 +99,26 @@ def thresholds():
     return Thresholds.load(ROOT / "config" / "thresholds.json")
 
 
+@lru_cache(maxsize=1)
+def ground_truth() -> dict:
+    p = ROOT / "data" / "synth" / "ground_truth.jsonl"
+    rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return {r["id"]: r for r in rows}
+
+
+def add_truth(res: dict) -> dict:
+    """Bundled sample pages have known answers: say whether each reading is right, scored as in eval.py."""
+    case = ground_truth().get(res["page_id"])
+    if case:
+        pairs = scoring.match(case["medicines"], [x["as_read"] for x in res["lines"]])
+        for k, x in enumerate(res["lines"]):
+            g = case["medicines"][pairs[k]] if k in pairs else None
+            error = scoring.line_error(g, {**x["medicine"], "timing": x["medicine"]["food_timing"]})
+            x["truth"] = {"correct": not error, "error": error,
+                          "expected": {f: scoring.gt_values(g)[f] for f in error.split(",") if f in scoring.FIELDS}}
+    return res
+
+
 @app.get("/v1/health", tags=["service"])
 def health():
     b = backend()
@@ -116,7 +140,7 @@ async def check(file: UploadFile = File(..., description="Document image (JPEG, 
     img, data = await load_image(file)
     try:
         from starlette.concurrency import run_in_threadpool
-        return await run_in_threadpool(check_prescription, backend(), img, data, thresholds())
+        return add_truth(await run_in_threadpool(check_prescription, backend(), img, data, thresholds()))
     except LookupError as e:
         raise HTTPException(422, str(e))
     except OSError as e:
@@ -143,11 +167,21 @@ async def read(file: UploadFile = File(...),
 @app.get("/v1/samples", tags=["demo"])
 def samples(limit: int = Query(24, le=150)):
     """Synthetic sample pages bundled with the repo, for trying the API."""
-    gt = ROOT / "data" / "synth" / "ground_truth.jsonl"
-    rows = [json.loads(l) for l in gt.read_text(encoding="utf-8").splitlines() if l.strip()] if gt.exists() else []
-    rows = [r for r in rows if r["split"] == "test"] + [r for r in rows if r["split"] != "test"]
+    rows = list(ground_truth().values())
+    order = list(DEMO_PAGES)
+    rows.sort(key=lambda r: (order.index(r["id"]) if r["id"] in DEMO_PAGES else len(order), r["split"] != "test"))
     return {"samples": [{"id": r["id"], "tags": r["tags"], "image": f"/v1/samples/{r['id']}/image",
-                         "lines": len(r["medicines"])} for r in rows[:limit]]}
+                         "lines": len(r["medicines"]), "demo": DEMO_PAGES.get(r["id"])} for r in rows[:limit]]}
+
+
+@app.get("/v1/results", tags=["demo"])
+def results():
+    """Scores of the real Patram run on the test split. Never returns simulated numbers."""
+    p = ROOT / "outputs" / "results_test.json"
+    r = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if not r or r.get("mock"):
+        return {"available": False}
+    return {"available": True, **r}
 
 
 @app.get("/v1/samples/{sample_id}/image", tags=["demo"])

@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import os
+import threading
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
@@ -43,9 +44,11 @@ class PatramLocal(Backend):
     def __init__(self):
         from mandu_check.patram_run import Patram
         self.model = Patram()
+        self.lock = threading.Lock()  # one GPU call at a time; requests arrive on several threads
 
     def ask(self, image, prompt, max_new_tokens=700, context=None):
-        return self.model.ask(image, prompt, max_new_tokens=max_new_tokens)
+        with self.lock:
+            return self.model.ask(image, prompt, max_new_tokens=max_new_tokens)
 
     def describe(self):
         return {"backend": self.name, "model": os.getenv("PATRAM_MODEL", "bharatgenai/Patram1.5-7B")}

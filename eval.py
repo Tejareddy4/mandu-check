@@ -44,6 +44,16 @@ def acceptable(m: dict) -> bool:
     return not m["struck"] and not m["illegible_fields"] and m["duration_days"] is not None
 
 
+def line_error(g: dict | None, v: dict) -> str:
+    """Why accepting values `v` for ground-truth line `g` would be a silent error. Empty if it is right."""
+    if g is None:
+        return "line not on the page"
+    if not acceptable(g):
+        return "crossed out" if g["struck"] else ("smudged field" if g["illegible_fields"] else "blank field")
+    gv = gt_values(g)
+    return ",".join(f for f in FIELDS if v.get(f) != gv[f])
+
+
 def match(gt_lines, pred_lines):
     """Pair predicted lines with ground-truth lines by name similarity (greedy, best first)."""
     pairs = []
@@ -92,16 +102,8 @@ def score(cases, p1, p2, thr: Thresholds):
                 if d["decision"] != "accept":
                     continue
                 v = d["values"]
-                if g is None:
-                    wrong, why = True, "line not on the page"
-                elif not acceptable(g):
-                    wrong = True
-                    why = "crossed out" if g["struck"] else ("smudged field" if g["illegible_fields"] else "blank field")
-                else:
-                    gv = gt_values(g)
-                    bad = [f for f in FIELDS if v.get(f) != gv[f]]
-                    wrong, why = bool(bad), ",".join(bad)
-                if wrong:
+                why = line_error(g, v)
+                if why:
                     res[t]["silent_errors"] += 1
                     for tag in c["tags"]:
                         by_tag[t][tag]["silent_errors"] += 1

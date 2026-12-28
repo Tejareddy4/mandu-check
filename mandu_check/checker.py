@@ -104,6 +104,7 @@ def check_line(line: dict, pass2: dict | None, tier: str, thr: Thresholds) -> di
         if not pass2:
             reasons.append("no second reading")
         else:
+            low = []
             for field in ("strength", "frequency", "duration"):
                 a = pass2.get(field)
                 if a is None:
@@ -114,7 +115,7 @@ def check_line(line: dict, pass2: dict | None, tier: str, thr: Thresholds) -> di
                     reasons.append(f"second reading says {field} is {ans.lower()}")
                     continue
                 if a["mean_prob"] < thr.pass2_min_prob:
-                    reasons.append(f"second reading of {field} is low confidence ({a['mean_prob']:.2f})")
+                    low.append(f"{field} {a['mean_prob']:.2f}")
                 if field == "strength":
                     st = N.strength(ans)
                     if not st or st[0] != vals["strength"] or st[1] != vals["unit"]:
@@ -125,6 +126,8 @@ def check_line(line: dict, pass2: dict | None, tier: str, thr: Thresholds) -> di
                 else:
                     if N.duration_days(ans) != vals["duration_days"]:
                         reasons.append(f"duration read differently twice ('{line.get('duration')}' vs '{ans}')")
+            if low:
+                reasons.append("second reading has low confidence: " + ", ".join(low))
             co = pass2.get("crossed_out")
             if co and pass2_answer(co["text"]).lower().startswith("y"):
                 reasons.append("second reading says the line is crossed out")

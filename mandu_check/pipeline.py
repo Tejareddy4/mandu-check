@@ -63,6 +63,7 @@ def check_prescription(backend: Backend, image, image_bytes: bytes, thr: Thresho
         results.append({
             "line": k + 1,
             "decision": d["decision"],
+            "raw_decision": check_line(line, None, "raw", effective)["decision"],
             "reasons": d["reasons"],
             "medicine": {"name": v["name"], "strength": v["strength"], "unit": v["unit"],
                          "frequency": v["frequency"], "duration_days": v["duration_days"],
