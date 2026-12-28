@@ -66,6 +66,7 @@ async function results() {
     const j = await api('/v1/results');
     if (!j.available) { box.innerHTML = '<p class="muted" style="margin-top:2rem">No real run has been scored yet. Simulated numbers are never shown here.</p>'; return; }
     const { raw, full } = j.levels;
+    languages(j.by_note_language);
     box.innerHTML = `<div class="proof">
       <div><strong class="num">${raw.silent_errors}</strong><h3>Patram alone</h3><p>Silent errors in ${raw.accepted} accepted lines.</p></div>
       <div><strong class="num">${full.silent_errors}</strong><h3>With Mandu Check</h3><p>Silent errors in ${full.accepted} accepted lines, at ${pct(full.coverage)} coverage.</p></div></div>
@@ -73,6 +74,16 @@ async function results() {
       ${full.silent_errors ? '' : `No errors in ${full.accepted} lines is not proof of a zero error rate: the true rate could still be up to about ${pct(1 - 0.05 ** (1 / full.accepted))}.`}
       <a href="app.html#/results">Full results</a></p>`;
   } catch (e) { box.innerHTML = `<p class="muted" style="margin-top:2rem">${esc(e.message)}</p>`; }
+}
+function languages(by) {
+  const rows = [['telugu', 'Telugu'], ['hindi', 'Hindi'], ['english', 'English']].filter(([k]) => by?.[k]);
+  if (!by?.telugu || by.telugu.full.silent_errors || by.hindi?.full.silent_errors) return; // the headline has to stay true
+  const t = by.telugu, cell = (x) => (x.accepted ? `${x.silent_errors} of ${x.accepted}` : 'None accepted');
+  $('#langtext').textContent = `On lines with a Telugu food note, Patram alone accepted ${t.raw.accepted} and got ${t.raw.silent_errors} of them wrong. Mandu Check stopped every one.`;
+  $('#langtable').innerHTML = `<table><thead><tr><th>Food note</th><th class="r">Lines</th><th class="r">Patram alone, wrong</th><th class="r">Mandu Check, wrong</th></tr></thead><tbody>
+    ${rows.map(([k, n]) => `<tr><td><b>${n}</b></td><td class="r num">${by[k].lines}</td><td class="r num">${cell(by[k].raw)}</td><td class="r num">${cell(by[k].full)}</td></tr>`).join('')}</tbody></table>`;
+  $('#langnote').textContent = t.full.accepted ? '' : 'Every Telugu line went to a pharmacist. That is safe, but it is not automation yet.';
+  $('#languages').hidden = false;
 }
 show();
 results();

@@ -82,5 +82,246 @@
     "struck_flagged": 9,
     "blank_total": 12,
     "blank_null": 12
+  },
+  "by_page_type": {
+    "blank_field": {
+      "pages": 12,
+      "raw": {
+        "silent_errors": 14,
+        "coverage": 0.9375
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.9375
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.84375
+      }
+    },
+    "clean": {
+      "pages": 3,
+      "raw": {
+        "silent_errors": 0,
+        "coverage": 1.0
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 1.0
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 1.0
+      }
+    },
+    "crossed_out": {
+      "pages": 9,
+      "raw": {
+        "silent_errors": 3,
+        "coverage": 0.8695652173913043
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.8695652173913043
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.7391304347826086
+      }
+    },
+    "handwritten": {
+      "pages": 50,
+      "raw": {
+        "silent_errors": 26,
+        "coverage": 0.8726114649681529
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.8726114649681529
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.7961783439490446
+      }
+    },
+    "indic_note": {
+      "pages": 43,
+      "raw": {
+        "silent_errors": 33,
+        "coverage": 0.8043478260869565
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.8043478260869565
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.7463768115942029
+      }
+    },
+    "look_alike": {
+      "pages": 18,
+      "raw": {
+        "silent_errors": 7,
+        "coverage": 0.896551724137931
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.896551724137931
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.8275862068965517
+      }
+    },
+    "low_quality": {
+      "pages": 47,
+      "raw": {
+        "silent_errors": 24,
+        "coverage": 0.896774193548387
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.896774193548387
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.832258064516129
+      }
+    },
+    "printed": {
+      "pages": 25,
+      "raw": {
+        "silent_errors": 13,
+        "coverage": 0.9078947368421053
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.9078947368421053
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.8947368421052632
+      }
+    },
+    "smudged": {
+      "pages": 18,
+      "raw": {
+        "silent_errors": 11,
+        "coverage": 0.7777777777777778
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.7777777777777778
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.6666666666666666
+      }
+    },
+    "stamp": {
+      "pages": 27,
+      "raw": {
+        "silent_errors": 17,
+        "coverage": 0.8645833333333334
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.8645833333333334
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.8541666666666666
+      }
+    },
+    "tilted": {
+      "pages": 20,
+      "raw": {
+        "silent_errors": 12,
+        "coverage": 0.8225806451612904
+      },
+      "rules": {
+        "silent_errors": 0,
+        "coverage": 0.8225806451612904
+      },
+      "full": {
+        "silent_errors": 0,
+        "coverage": 0.7903225806451613
+      }
+    }
+  },
+  "by_note_language": {
+    "english": {
+      "lines": 149,
+      "raw": {
+        "accepted": 135,
+        "silent_errors": 9,
+        "sent_to_review": 2
+      },
+      "rules": {
+        "accepted": 126,
+        "silent_errors": 0,
+        "sent_to_review": 23
+      },
+      "full": {
+        "accepted": 119,
+        "silent_errors": 0,
+        "sent_to_review": 30
+      }
+    },
+    "hindi": {
+      "lines": 23,
+      "raw": {
+        "accepted": 22,
+        "silent_errors": 3,
+        "sent_to_review": 0
+      },
+      "rules": {
+        "accepted": 19,
+        "silent_errors": 0,
+        "sent_to_review": 4
+      },
+      "full": {
+        "accepted": 17,
+        "silent_errors": 0,
+        "sent_to_review": 6
+      }
+    },
+    "none": {
+      "lines": 70,
+      "raw": {
+        "accepted": 63,
+        "silent_errors": 2,
+        "sent_to_review": 0
+      },
+      "rules": {
+        "accepted": 61,
+        "silent_errors": 0,
+        "sent_to_review": 9
+      },
+      "full": {
+        "accepted": 57,
+        "silent_errors": 0,
+        "sent_to_review": 13
+      }
+    },
+    "telugu": {
+      "lines": 29,
+      "raw": {
+        "accepted": 25,
+        "silent_errors": 25,
+        "sent_to_review": 0
+      },
+      "rules": {
+        "accepted": 0,
+        "silent_errors": 0,
+        "sent_to_review": 29
+      },
+      "full": {
+        "accepted": 0,
+        "silent_errors": 0,
+        "sent_to_review": 29
+      }
+    }
   }
 }

@@ -148,6 +148,18 @@ durations and flagged all 9 crossed-out lines.
 - 12 lines with a blank duration. Patram correctly returned null, but trusting the line as it stands
   means nobody notices that the duration is missing.
 
+**By language of the food note**
+
+| note on the page | lines | raw Patram: wrong / accepted | Mandu Check: wrong / accepted | to review |
+|---|---|---|---|---|
+| Telugu | 29 | 25 / 25 | 0 / 0 | 29 |
+| Hindi | 23 | 3 / 22 | 0 / 17 | 6 |
+| English | 149 | 9 / 135 | 0 / 119 | 30 |
+| none | 70 | 2 / 63 | 0 / 57 | 13 |
+
+Telugu lines all went to a pharmacist: safe, but not automated yet. This split was added after scoring, only
+to report the same outputs. No threshold or rule changed.
+
 **Other failures we found**
 
 - Patram called 15 smudged lines "crossed out" (for example Atorvastatin on `rx_007`). Trusting that

@@ -13,6 +13,7 @@
 <header class="bar"><div class="wrap">
   <a class="brand" href="/"><img src="logo.svg" alt="" width="28" height="28">Mandu Check</a>
   <a class="opt" href="#proof">Results</a>
+  <a class="opt" href="#languages">Languages</a>
   <a class="opt" href="#how">How it works</a>
   <a class="opt" href="#console">Console</a>
   <a class="opt" href="#api">API</a>
@@ -46,7 +47,16 @@
     <div id="results"><p class="muted" style="margin-top:2rem">Loading results…</p></div>
   </section>
 
-  <section class="sec tint" id="how"><div class="wrap">
+  <section class="sec tint" id="languages" hidden><div class="wrap">
+    <h2>Garbled Telugu and Hindi don’t get through</h2>
+    <p id="langtext"></p>
+    <div class="garble"><figure><figcaption>On the page</figcaption><p lang="te">భోజనం తర్వాత</p><span>“After food”</span></figure>
+      <figure><figcaption>What the model read</figcaption><p lang="te">బ్రోజిన్ తర్వాత</p><span>Not a word. Sent to a pharmacist.</span></figure></div>
+    <div class="scroll-x" id="langtable"></div>
+    <p class="muted" id="langnote"></p>
+  </div></section>
+
+  <section class="sec" id="how"><div class="wrap">
     <h2>A line has to earn its way through</h2>
     <ol class="steps">
       <li><h3>Read</h3><p>Patram 1.5 reads the whole page, copies values as written and flags what it can’t make out.</p></li>
@@ -56,7 +66,7 @@
     </ol>
   </div></section>
 
-  <section class="sec wrap" id="console">
+  <section class="sec tint" id="console"><div class="wrap">
     <h2>A console for the lines that need a person</h2>
     <ul class="does">
       <li><h3>Review queue</h3><p>Every doubtful line from every page in one list, beside the page it came from.</p></li>
@@ -66,9 +76,9 @@
       <li><h3>Ask the prescriber</h3><p>Park a line that the page can’t settle. It stays open until someone resolves it.</p></li>
       <li><h3>Take it with you</h3><p>Print a checked medicine list, or export lines as CSV and JSON.</p></li>
     </ul>
-  </section>
+  </div></section>
 
-  <section class="sec tint" id="api"><div class="wrap split">
+  <section class="sec" id="api"><div class="wrap split">
     <div><h2>One call from your own app</h2>
       <p>Send an image. Get every line back as accept or review, with the reasons and both readings.</p>
       <div class="row" style="margin-top:1.5rem"><a class="btn primary" href="app.html#/api">API guide</a><a class="btn plain" href="/docs">Interactive reference</a></div></div>

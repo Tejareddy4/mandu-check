@@ -20,6 +20,9 @@ def test_site_matches_eval():
     for (page, line, field), r in b.p2.items():
         p2[(page, line)][field] = r
     want, *_ = scoring.score(cases, b.p1, p2, thr)
+    for tier, langs in scoring.score.by_language.items():  # the language split adds up to the headline
+        for key in ("accept", "review", "silent_errors"):
+            assert sum(c[key] for c in langs.values()) == want[tier][key], (tier, key)
     got = {"raw": [0, 0], "full": [0, 0]}
     for c in cases:
         data = (ROOT / "data" / "synth" / c["image"]).read_bytes()

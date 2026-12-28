@@ -54,6 +54,14 @@ def line_error(g: dict | None, v: dict) -> str:
     return ",".join(f for f in FIELDS if v.get(f) != gv[f])
 
 
+def note_language(g: dict | None) -> str:
+    """Language a line's food note is written in on the page: english, hindi, telugu, none or unknown."""
+    note = ((g or {}).get("display") or {}).get("timing")
+    if not note:
+        return "unknown"
+    return {"latin": "english", "deva": "hindi"}.get(note[1], note[1]) if note[0] else "none"
+
+
 def match(gt_lines, pred_lines):
     """Pair predicted lines with ground-truth lines by name similarity (greedy, best first)."""
     pairs = []
@@ -76,6 +84,7 @@ def match(gt_lines, pred_lines):
 def score(cases, p1, p2, thr: Thresholds):
     res = {t: Counter() for t in TIERS}
     by_tag = {t: defaultdict(Counter) for t in TIERS}
+    by_lang = {t: defaultdict(Counter) for t in TIERS}  # script of the food note, per matched line
     field_ok, field_n = Counter(), Counter()
     abst = Counter()
     examples = []
@@ -96,9 +105,12 @@ def score(cases, p1, p2, thr: Thresholds):
         for pi, line in enumerate(pred):
             gi = pairs.get(pi)
             g = c["medicines"][gi] if gi is not None else None
+            lang = note_language(g)
             for t in TIERS:
                 d = check_line(line, p2.get((c["id"], pi)), t, thr)
                 res[t][d["decision"]] += 1
+                by_lang[t][lang]["lines"] += 1
+                by_lang[t][lang][d["decision"]] += 1
                 if d["decision"] == "drop" and g is not None and not g["struck"]:
                     res[t]["wrongly_dropped"] += 1  # a real medicine nobody would see
                 if d["decision"] != "accept":
@@ -107,6 +119,7 @@ def score(cases, p1, p2, thr: Thresholds):
                 why = line_error(g, v)
                 if why:
                     res[t]["silent_errors"] += 1
+                    by_lang[t][lang]["silent_errors"] += 1
                     for tag in c["tags"]:
                         by_tag[t][tag]["silent_errors"] += 1
                     if t == "full" and len(examples) < 10:
@@ -137,6 +150,7 @@ def score(cases, p1, p2, thr: Thresholds):
         for t in TIERS:
             per_page[t].append(res[t] - before[t])
     score.per_page = per_page
+    score.by_language = by_lang
     return res, by_tag, field_ok, field_n, abst, examples
 
 
@@ -223,6 +237,7 @@ def main():
     thr = Thresholds.load(thr_path)
     cases = cases_all if args.split == "all" else [c for c in cases_all if c["split"] == args.split]
     res, by_tag, field_ok, field_n, abst, examples = score(cases, p1, p2, thr)
+    by_lang = score.by_language
 
     n_lines = res["raw"]["gt_lines"]
     print(f"Split: {args.split}  pages: {len(cases)}  medicine lines: {n_lines}  "
@@ -259,6 +274,12 @@ def main():
         r0, r2 = by_tag["raw"][tag], by_tag["full"][tag]
         print(f"  {tag:<12} {r0['silent_errors']:>3} -> {r2['silent_errors']:<3}  "
               f"coverage {pct(r2['accepted_correct'] / r2['acceptable']) if r2['acceptable'] else '  n/a'}")
+    print("\nBy language of the food note (raw -> full):")
+    langs = sorted(by_lang["raw"])
+    for lang in langs:
+        r0, r2 = by_lang["raw"][lang], by_lang["full"][lang]
+        print(f"  {lang:<12} {r0['lines']:>3} lines  silent errors {r0['silent_errors']:>3} of {r0['accept']:<3} accepted"
+              f" -> {r2['silent_errors']} of {r2['accept']} accepted")
     if examples:
         print("\nRemaining silent errors in full Mandu Check (page, line, wrong field):")
         for e in examples:
@@ -284,7 +305,15 @@ def main():
                                                "thresholds": thr.to_dict(), "levels": table,
                                                "intervals_95": intervals,
                                                "field_accuracy": {f: field_ok[f] / field_n[f] for f in FIELDS if field_n[f]},
-                                               "abstention": dict(abst)}, indent=2))
+                                               "abstention": dict(abst),
+                                               "by_page_type": {tag: {"pages": sum(tag in c["tags"] for c in cases), **{t: {
+                                                   "silent_errors": by_tag[t][tag]["silent_errors"],
+                                                   "coverage": by_tag[t][tag]["accepted_correct"] / by_tag[t][tag]["acceptable"]
+                                                   if by_tag[t][tag]["acceptable"] else None} for t in TIERS}} for tag in tags},
+                                               "by_note_language": {lang: {"lines": by_lang["raw"][lang]["lines"], **{t: {
+                                                   "accepted": by_lang[t][lang]["accept"],
+                                                   "silent_errors": by_lang[t][lang]["silent_errors"],
+                                                   "sent_to_review": by_lang[t][lang]["review"]} for t in TIERS}} for lang in langs}}, indent=2))
 
 
 if __name__ == "__main__":
